@@ -3,9 +3,9 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 **Repository**: Poker Video Analyzer (Gemini-powered)
-**Version**: 0.5.5 (Phase 5.5 - Backend Complete + Optimizations)
-**Status**: Backend API fully implemented with advanced optimizations
-**Last Updated**: 2025-01-19
+**Version**: 0.6.0 (Phase 6 - Firestore Direct Storage) + PRD-0002 (GCS Video Management)
+**Status**: GCS → Firestore pipeline implemented, PRD-0002 development in progress
+**Last Updated**: 2025-01-20
 
 ---
 
@@ -15,11 +15,19 @@ A FastAPI-based backend service that analyzes poker tournament videos using Goog
 
 **Core Purpose**: Automate poker hand history extraction from recorded tournament videos for post-game analysis.
 
-**Current Phase**: Phase 5.5 (Backend Complete with Upload Optimizations)
+**Current Phase**: Phase 6 (Firestore Direct Storage) + PRD-0002 (GCS Video Management)
 - ✅ Phase 1-4: Core implementation completed
 - ✅ Phase 5: FastAPI + WebSocket streaming completed
 - ✅ Phase 5.5: Upload optimizations (95% time reduction, 75% cost savings)
-- ⏸️ Phase 6: Frontend development pending
+- ✅ Phase 6: GCS → Gemini → Firestore pipeline (no local JSONL intermediate)
+- 🔄 **PRD-0002**: GCS Video Management & Batch Analysis System (In Progress)
+  - Automated scanning of unanalyzed GCS videos
+  - Batch analysis UI with multi-select
+  - Retry handler with exponential backoff
+  - Auto-scan script (30-min intervals)
+  - State management (pending → processing → completed → failed)
+- ⏸️ Phase 7: Vector Search + BigQuery integration
+- ⏸️ Phase 8: Frontend development
 
 ---
 
@@ -43,10 +51,16 @@ A FastAPI-based backend service that analyzes poker tournament videos using Goog
 - **Video Player**: Video.js or Plyr - Planned
 - **Charts**: Recharts - Planned
 
+### Database & Storage (✅ Phase 6 Complete)
+- **Firestore**: NoSQL document database (hierarchical schema with subcollections)
+- **BigQuery**: Analytics data warehouse (auto-sync via Firebase Extension)
+- **GCS**: Video storage (direct Gemini access, no local upload)
+- **Vector Search**: Vertex AI embeddings (768-dim, text-embedding-004)
+- **Local Storage**: Optional JSONL backup (debugging only)
+
 ### Infrastructure
-- **Storage**: Local filesystem (uploads/, output/)
 - **GPU**: NOT required (Gemini API handles processing)
-- **Caching**: JSON-based file cache + context cache
+- **Caching**: File URI cache (48h TTL) + Context cache (75% cost reduction)
 - **API Cost**: ~$0.0097 per 5-minute video (37% cheaper with caching)
 
 ---
@@ -60,12 +74,15 @@ qwen_hand_analysis/
 │   │   ├── main.py                # FastAPI app entry point
 │   │   ├── routes/
 │   │   │   ├── analyze.py         # /api/analyze, /api/upload, /api/jobs
-│   │   │   └── hands.py           # /api/hands/{video_id}
+│   │   │   ├── hands.py           # /api/hands/{video_id}
+│   │   │   └── queue.py           # ⭐ PRD-0002: /api/queue/* endpoints
 │   │   ├── services/
 │   │   │   ├── gemini_service.py  # Gemini API integration
 │   │   │   ├── job_service.py     # Job state management
 │   │   │   ├── file_cache_service.py      # File URI caching (48h TTL)
-│   │   │   └── context_cache_service.py   # Context caching (cost reduction)
+│   │   │   ├── context_cache_service.py   # Context caching (cost reduction)
+│   │   │   ├── analysis_queue.py          # ⭐ PRD-0002: Queue management service
+│   │   │   └── retry_handler.py           # ⭐ PRD-0002: Automatic retry logic
 │   │   └── websockets/
 │   │       ├── progress.py        # WebSocket /ws/progress/{job_id}
 │   │       └── connection_manager.py  # Multi-client manager
@@ -75,23 +92,32 @@ qwen_hand_analysis/
 │   │   ├── gemini_parser.py       # Natural language → structured data
 │   │   ├── json_parser.py         # JSON response parser
 │   │   └── jsonl_converter.py     # Hands → JSONL output
+│   ├── storage/                   # ⭐ NEW - Firestore integration
+│   │   └── firestore_writer.py    # Firestore save/query service
 │   └── prompts/
 │       └── master_prompt.py       # V1/V2/V3 prompts + refinement
 │
-├── scripts/                        # Utility scripts (37 files)
+├── scripts/                        # Utility scripts (40+ files)
 │   ├── start_api_server.py        # Server startup wrapper
 │   ├── test_phase5_api.py         # Full API integration tests
 │   ├── test_gemini_poker.py       # Gemini API test
 │   ├── test_context_cache.py      # Context caching tests
+│   ├── analyze_gcs_to_firestore.py         # ⭐ GCS → Firestore pipeline
+│   ├── test_firestore_from_jsonl.py        # ⭐ JSONL → Firestore test
+│   ├── check_firestore_setup.py            # ⭐ Environment check
+│   ├── auto_scan_and_analyze.py            # ⭐ PRD-0002: Auto-scan script (30-min)
 │   └── batch_upload_*.py          # Batch processing tools
 │
-├── docs/                           # Documentation (21 files)
+├── docs/                           # Documentation (24 files)
 │   ├── QUICKSTART.md              # 5-minute quick start guide
 │   ├── PHASE5_SUMMARY.md          # Phase 5 completion summary
 │   ├── PHASE5.5_OPTIMIZATION_SUMMARY.md  # Optimization results
 │   ├── FILE_CACHING_IMPLEMENTED.md
 │   ├── CONTEXT_CACHING_IMPLEMENTED.md
-│   └── RESUMABLE_UPLOAD_IMPLEMENTED.md
+│   ├── RESUMABLE_UPLOAD_IMPLEMENTED.md
+│   ├── FIRESTORE_SCHEMA_DESIGN.md          # ⭐ Firestore schema (9,000 lines)
+│   ├── FIRESTORE_QUICKSTART.md             # ⭐ Firestore setup guide
+│   └── FIRESTORE_IMPLEMENTATION_SUMMARY.md # ⭐ Phase 6 summary
 │
 ├── output/                         # Analysis results (JSONL files)
 │   └── {video_id}/
@@ -103,8 +129,11 @@ qwen_hand_analysis/
 ├── context_cache.json              # Context cache metadata
 ├── requirements.txt                # Python dependencies
 └── tasks/                          # PRD and task lists
-    ├── prds/0001-prd-poker-video-analyzer.md
-    └── 0001-tasks-poker-video-analyzer.md
+    ├── prds/
+    │   ├── 0001-prd-poker-video-analyzer.md
+    │   └── 0002-prd-gcs-video-management.md    # ⭐ PRD-0002
+    ├── 0001-tasks-poker-video-analyzer.md
+    └── 0002-tasks-gcs-video-management.md      # ⭐ Task breakdown
 ```
 
 ---
@@ -153,7 +182,21 @@ qwen_hand_analysis/
   - Pot size, winner, win method
   - Confidence scores
 
-### 5. Not Yet Implemented (⏸️ Pending)
+### 5. Firestore Direct Storage (✅ Phase 6 Complete)
+- **GCS → Firestore Pipeline**: No local JSONL intermediate step
+- **Hierarchical Schema**:
+  - `videos/{video_id}`: Metadata, blind structure, statistics
+  - `hands/{hand_id}`: Hand data with pot size (BB & chips)
+  - `hands/{hand_id}/players/`: Player subcollection
+  - `hands/{hand_id}/actions/`: Action subcollection
+- **Dynamic BB → Chips Conversion**: `pot_chips = pot_bb × big_blind`
+- **Vector Search Ready**: Summary + 768-dim embedding fields
+- **BigQuery Integration**: Auto-sync via Firebase Extension
+- **Test Infrastructure**: Setup check, JSONL → Firestore test, E2E pipeline
+
+### 6. Not Yet Implemented (⏸️ Pending)
+- ⏸️ Vector embeddings (Vertex AI text-embedding-004)
+- ⏸️ BigQuery sync setup (Firebase Extension installation)
 - ❌ Equity calculation (Monte Carlo simulation)
 - ❌ Frontend dashboard (Next.js)
 - ❌ Video playback synchronization
@@ -424,6 +467,39 @@ python scripts/test_cache_quick.py
 # Verify all imports work
 python scripts/test_imports.py
 ```
+
+### Firestore Testing (Phase 6)
+
+**Setup check**:
+```bash
+# Check Firestore environment (GCP_PROJECT_ID, credentials, packages)
+python scripts/check_firestore_setup.py
+```
+
+**JSONL → Firestore test**:
+```bash
+# Test Firestore save with existing JSONL data
+python scripts/test_firestore_from_jsonl.py output/wsop_complete_day1_table1
+```
+
+**GCS → Firestore E2E pipeline**:
+```bash
+# Analyze GCS video and save directly to Firestore
+python scripts/analyze_gcs_to_firestore.py \
+  gs://your-bucket/video.mp4 \
+  --tournament-id wsop_2025 \
+  --day 1 --table 1 \
+  --small-blind 50 --big-blind 100 \
+  --save-local  # (optional) also save local JSONL for debugging
+```
+
+**Firestore console**:
+```
+# View data in Firestore console
+https://console.cloud.google.com/firestore/data/videos/{video_id}?project={project_id}
+```
+
+**See also**: `docs/FIRESTORE_QUICKSTART.md` for detailed setup guide
 
 ### Viewing Results
 ```bash
@@ -736,6 +812,91 @@ cat file_cache.json | python -m json.tool
 
 # Wait for quota reset or upgrade to paid tier
 ```
+
+---
+
+## PRD-0002: GCS Video Management System
+
+**Status**: In Development (Week 1: Backend Core)
+**Branch**: `feature/PRD-0002-gcs-management`
+**Timeline**: 3 weeks
+
+### Overview
+Automated system to manage large volumes of GCS videos, detect unanalyzed videos, and provide batch analysis capabilities with automatic retry logic.
+
+### Key Features (Planned)
+1. **AnalysisQueue Service** (`backend/api/services/analysis_queue.py`)
+   - Scan GCS bucket for unanalyzed videos
+   - Compare with Firestore state (exclude completed)
+   - Queue batch analysis jobs
+   - Get queue status (pending/processing/completed/failed counts)
+
+2. **RetryHandler Service** (`backend/api/services/retry_handler.py`)
+   - Maximum 3 retries with exponential backoff (2s, 4s, 8s)
+   - Record retry count in Firestore
+   - Store error messages on final failure
+   - Update to `completed` status on success
+
+3. **Queue API Endpoints** (`backend/api/routes/queue.py`)
+   - `GET /api/queue/scan` - Scan for unanalyzed videos
+   - `POST /api/queue/batch` - Trigger batch analysis
+   - `GET /api/queue/status` - Get queue status
+   - `POST /api/queue/retry/{video_id}` - Retry failed video
+   - `GET /api/queue/stats` - Get dashboard statistics
+
+4. **Frontend Batch UI** (Week 2)
+   - Batch analysis page with multi-select checkboxes
+   - State filters (All/Pending/Processing/Completed/Failed)
+   - Real-time progress tracking
+   - Dashboard with statistics and recent activity
+
+5. **Auto-Scan Script** (`scripts/auto_scan_and_analyze.py`)
+   - Runs every 30 minutes (schedule library)
+   - Automatically triggers batch analysis for new videos
+   - Logging for monitoring
+
+### Data Model Extensions
+```typescript
+// Firestore videos collection (extended)
+interface Video {
+  status: 'pending' | 'processing' | 'completed' | 'failed'
+  analysis_info: {
+    started_at: Timestamp | null
+    completed_at: Timestamp | null
+    retry_count: number
+    last_error: string | null
+    hands_detected: number
+  }
+  priority: number
+}
+
+// New: analysis_batches collection
+interface AnalysisBatch {
+  batch_id: string
+  created_at: Timestamp
+  status: 'pending' | 'processing' | 'completed'
+  video_ids: string[]
+  total_videos: number
+  completed_videos: number
+  failed_videos: number
+}
+```
+
+### Current Progress
+- ✅ Phase 0: PRD validated (339 lines)
+- ✅ Phase 0.5: Task list generated (19 parent tasks, 35 sub-tasks)
+- ✅ Task 0.0.1: Feature branch created
+- 🔄 Task 0.0.2: CLAUDE.md updated
+- ✅ Task 0.0.3: schedule library installed
+- ⏳ Task 0.0.4: Environment validation
+
+### Success Metrics
+- Unanalyzed video detection: 100% within 30 minutes
+- Batch analysis success rate: >95%
+- Retry success rate: >80%
+- Duplicate analysis prevention: 100%
+
+**See**: `tasks/prds/0002-prd-gcs-video-management.md` for full PRD
 
 ---
 
