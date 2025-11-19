@@ -1,8 +1,8 @@
-# PRD-0001: Qwen3-VL 기반 포커 영상 분석 웹 애플리케이션
+# PRD-0001: Gemini 기반 포커 영상 분석 웹 애플리케이션
 
-**작성일**: 2025-01-18
-**버전**: 1.0
-**상태**: Phase 0 (요구사항 정의)
+**작성일**: 2025-11-18 (최종 업데이트: 2025-11-19)
+**버전**: 2.0
+**상태**: Phase 1 (구현) - Firestore 통합 및 배포 준비
 
 ---
 
@@ -66,6 +66,40 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
   - 주요 액션 포인트 마커 표시 (베팅/폴드 시점)
 - **성공 지표**: 사용자가 3분 이내에 핵심 인사이트 파악 가능
 
+### 2.5 Firestore 영구 저장소 (신규 - v2.0)
+- **기능**: 서버 재시작에도 데이터 유지
+  - 영상 메타데이터 저장 (`videos` 컬렉션)
+  - 핸드 데이터 저장 (`hands` 컬렉션)
+  - 선수 프로필 저장 (`players` 컬렉션)
+  - 작업 상태 저장 (`jobs` 컬렉션)
+- **요구사항**:
+  - Dual-write 패턴으로 안전한 마이그레이션
+  - Firestore → In-memory fallback (고가용성)
+  - Read-verify 단계로 데이터 일관성 검증
+- **성공 지표**:
+  - Firestore write latency < 500ms/hand
+  - Firestore query latency < 200ms (100 hands 조회)
+  - 서버 재시작 후 모든 작업 상태 복원
+  - 데이터 일관성 100% (JSONL vs Firestore)
+
+### 2.6 칩 표기법 통일 (신규 - v2.0)
+- **기능**: 모든 칩 관련 필드를 명확한 형식으로 통일
+  - 기존: `pot_size_bb: 150` (모호함)
+  - 개선: `pot_size_display: "1500 (150 bb)"` (명확함)
+- **요구사항**:
+  - 모든 API 응답에 `{field}_display` 필드 추가
+  - JSONL 출력 형식에 반영
+  - Pydantic 스키마에 계산 속성 추가
+- **예시**:
+  ```json
+  {
+    "pot_size_chips": 1500,
+    "pot_size_bb": 150,
+    "pot_size_display": "1500 (150 bb)"
+  }
+  ```
+- **성공 지표**: 모든 칩 관련 필드가 통일된 형식으로 표시
+
 ---
 
 ## 3. 기술 스택
@@ -79,20 +113,32 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
 
 ### 백엔드
 - **프레임워크**: FastAPI (Python 3.12+)
-- **AI 모델**: Qwen3-VL (Hugging Face Transformers)
-- **비디오 처리**: OpenCV, FFmpeg
-- **승률 계산**: PyPokerEngine 또는 커스텀 Monte Carlo
-- **API**: RESTful API + WebSocket (진행 상황 업데이트)
+- **AI 모델**: Google Gemini 1.5 Flash (API 기반, 2.5 출시 시 업그레이드)
+- **비디오 처리**: Gemini 네이티브 비디오 이해 (프레임 추출 불필요)
+- **데이터베이스**: **Google Cloud Firestore** (NoSQL, 영구 저장소)
+  - `videos` 컬렉션: 영상 메타데이터
+  - `hands` 컬렉션: 핸드 분석 결과
+  - `players` 컬렉션: 선수 프로필 및 통계
+  - `jobs` 컬렉션: 작업 상태 관리
+- **승률 계산**: PyPokerEngine 또는 커스텀 Monte Carlo (향후 구현)
+- **API**: RESTful API + WebSocket (실시간 진행 상황)
+- **캐싱**:
+  - File URI Cache (48h TTL, 재업로드 방지)
+  - Context Cache (1h TTL, API 비용 75% 절감)
 
 ### 인프라
-- **배포**: Docker + Docker Compose
-- **스토리지**: 로컬 파일 시스템 (향후 S3 확장 가능)
-- **GPU**: NVIDIA CUDA 지원 (Qwen3-VL 추론용)
+- **배포**: Docker + Docker Compose + Cloud Run
+- **데이터베이스**: Google Cloud Firestore (프로덕션)
+- **스토리지**: 로컬 파일 시스템 (개발) → GCS (프로덕션)
+- **CI/CD**: GitHub Actions (자동 빌드/배포)
+- **모니터링**: Google Cloud Logging + Monitoring
+- **API 비용**: 5분 영상당 약 $0.0097 (캐싱 적용 시 37% 절감)
+- **GPU**: 불필요 (Gemini API가 처리)
 
-### 참고 오픈소스
-- [poker-vision](https://github.com/MemDbg/poker-vision) - 카드 인식 로직 참고
-- [ai_poker_hand_detector](https://github.com/aydiegithub/ai_poker_hand_detector) - YOLOv8 통합 예제
+### 참고 자료
+- [Gemini API - Video Understanding](https://ai.google.dev/gemini-api/docs/video-understanding) - 공식 비디오 이해 문서
 - [neuron_poker](https://github.com/dickreuter/neuron_poker) - Monte Carlo 승률 계산
+- [PokerKit](https://github.com/uoftcprg/pokerkit) - 핸드 평가 라이브러리 (IEEE 2025)
 
 ---
 
@@ -118,9 +164,10 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
 ## 5. 비기능 요구사항 (Non-Functional Requirements)
 
 ### 성능
-- 5분 영상 분석 완료: < 3분 (GPU 사용 시)
-- 동시 사용자: 10명 (초기 목표)
-- 응답 시간: API 호출 < 500ms (카드 인식 제외)
+- 5분 영상 분석 완료: < 10초 (Gemini API 호출 시)
+- 동시 사용자: 10명 (초기 목표, API rate limit 고려)
+- 응답 시간: FastAPI 엔드포인트 < 500ms (Gemini 호출 제외)
+- Gemini API 호출: 5-10초 (네트워크 상태에 따라 변동)
 
 ### 보안
 - 업로드된 영상 자동 삭제 (분석 완료 후 24시간)
@@ -136,10 +183,12 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
 ## 6. 제약사항 및 가정
 
 ### 제약사항
-- Qwen3-VL 모델 실행을 위한 GPU 필수 (최소 VRAM 16GB 권장)
+- Gemini API 키 필수 (Google AI Studio 무료 tier 사용 가능)
+- 안정적인 인터넷 연결 필요 (API 호출용)
 - 영상 해상도 최소 720p 이상 (카드 인식 정확도 확보)
 - 카메라 각도: 탑다운 뷰(Top-down view) 또는 플레이어 POV만 지원
 - 초기 버전은 텍사스 홀덤(Texas Hold'em)만 지원
+- 프라이버시: 영상이 Google 서버로 전송됨 (24시간 보관 정책 권장)
 
 ### 가정
 - 사용자가 업로드하는 영상은 카드가 명확히 보이는 품질
@@ -148,39 +197,205 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
 
 ---
 
-## 7. 성공 지표 (Success Metrics)
+## 7. 데이터 모델 (신규 - v2.0)
 
-### Phase 1 (MVP) - 2주 목표
-- [ ] 영상 업로드 및 프레임 추출 기능 완성
-- [ ] Qwen3-VL 통합 및 단일 프레임 카드 인식 성공
-- [ ] 기본 웹 UI (업로드 페이지 + 결과 페이지)
+### Firestore Collections
 
-### Phase 2 (알파) - 4주 목표
-- [ ] 전체 영상 분석 파이프라인 구축
-- [ ] 승률 계산 기능 통합
-- [ ] 타임라인 기반 결과 시각화
-- [ ] 카드 인식 정확도 90% 이상
+#### 7.1 `videos` 컬렉션 (영상 메타데이터)
+```typescript
+interface VideoDocument {
+  video_id: string;              // PK
+  original_filename: string;     // "poker_game_01.mp4"
+  upload_path: string;           // "uploads/video_xyz.mp4"
+  gcs_uri?: string;              // "gs://..." (Phase 6)
 
-### Phase 3 (베타) - 6주 목표
-- [ ] 정확도 95% 이상 달성
-- [ ] PDF 리포트 다운로드 기능
-- [ ] 5명 베타 테스터 피드백 수집
-- [ ] Docker 배포 환경 구축
+  tournament: {
+    id: string;                  // "WSOP_2024"
+    event_name: string;          // "Main Event"
+    day: number;                 // 1
+    table_no: number;            // 1
+    year: number;                // 2024 (인덱스)
+  };
+
+  specs: {
+    duration_sec: number;        // 600
+    file_size_bytes: number;     // 1500000000
+    format: string;              // "mp4"
+    resolution: string;          // "1920x1080"
+  };
+
+  // Processing status (JobService 통합)
+  status: "UPLOADED" | "ANALYZING" | "COMPLETED" | "FAILED";
+  progress: number;              // 0-100
+  current_step?: string;
+  error_message?: string;
+  hands_count?: number;
+
+  // Cache metadata
+  gemini_file_uri?: string;      // File cache
+  context_cache_id?: string;     // Context cache
+  cache_expires_at?: Timestamp;
+
+  created_at: Timestamp;
+  updated_at: Timestamp;
+}
+```
+
+#### 7.2 `hands` 컬렉션 (핸드 분석 결과)
+```typescript
+interface HandDocument {
+  hand_id: string;               // PK: "h_{video_id}_{hand_number}"
+  video_id: string;              // FK → videos.video_id (인덱스)
+  hand_number: number;           // 1, 2, 3...
+
+  timeline: {
+    start_sec: number;           // 20.5
+    end_sec: number;             // 125.0
+    key_moments: {
+      flop_sec?: number;         // 25.0
+      turn_sec?: number;         // 30.0
+      river_sec?: number;        // 35.0
+      showdown_sec?: number;     // 40.0
+    };
+  };
+
+  board: {
+    flop: string[];              // ["Ah", "Kd", "7c"]
+    turn: string[];              // ["2d"]
+    river: string[];             // ["2s"]
+  };
+
+  players: Array<{
+    name: string;                // "Player 1"
+    position?: string;           // "BTN", "SB", "BB"
+    hole_cards?: string[];       // ["As", "Ks"]
+    stack_chips?: number;        // 15000
+    stack_bb?: number;           // 150.0
+    stack_display?: string;      // "15000 (150 bb)" (계산 속성)
+    actions?: Array<{
+      street: "PREFLOP" | "FLOP" | "TURN" | "RIVER";
+      action: "FOLD" | "CHECK" | "CALL" | "BET" | "RAISE" | "ALL-IN";
+      amount_chips?: number;     // 1500
+      amount_bb?: number;        // 15.0
+      amount_display?: string;   // "1500 (15 bb)"
+      timestamp_sec?: number;
+    }>;
+    is_winner: boolean;
+  }>;
+
+  pot_size_chips?: number;       // 4500
+  pot_size_bb?: number;          // 45.0
+  pot_size_display?: string;     // "4500 (45 bb)"
+  winner: string;                // "Player 1"
+  win_method: "fold" | "showdown";
+
+  ai_analysis: {
+    summary?: string;
+    tags?: string[];
+    confidence: number;          // 0.98
+    vector_id?: string;          // Phase 3: Vector DB
+  };
+
+  created_at: Timestamp;
+}
+```
+
+#### 7.3 `players` 컬렉션 (선수 프로필)
+```typescript
+interface PlayerDocument {
+  player_id: string;             // PK (정규화: "phil_ivey")
+  name: string;                  // "Phil Ivey"
+  aliases: string[];             // ["Ivey", "Phil I."]
+
+  stats: {
+    total_hands: number;
+    win_rate: number;
+    avg_vpip?: number;
+    common_positions: string[];
+  };
+
+  profile_image_uri?: string;
+  created_at: Timestamp;
+}
+```
+
+### Firestore 인덱스
+```json
+{
+  "indexes": [
+    {
+      "collectionGroup": "hands",
+      "fields": [
+        {"fieldPath": "video_id", "order": "ASCENDING"},
+        {"fieldPath": "timeline.start_sec", "order": "ASCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "hands",
+      "fields": [
+        {"fieldPath": "players.name", "order": "ASCENDING"},
+        {"fieldPath": "ai_analysis.confidence", "order": "DESCENDING"}
+      ]
+    },
+    {
+      "collectionGroup": "videos",
+      "fields": [
+        {"fieldPath": "tournament.year", "order": "DESCENDING"},
+        {"fieldPath": "created_at", "order": "DESCENDING"}
+      ]
+    }
+  ]
+}
+```
 
 ---
 
-## 8. 다음 단계 (Next Steps)
+## 8. 성공 지표 (Success Metrics)
 
-1. **Phase 0.5**: Task List 생성
+### Phase 1-5 (완료) ✅
+- [x] 영상 업로드 기능 완성
+- [x] Gemini API 통합 및 비디오 분석 성공
+- [x] 기본 FastAPI 백엔드 구축
+- [x] WebSocket 진행 상황 스트리밍
+- [x] File URI Caching (95% 시간 단축)
+- [x] Context Caching (75% 비용 절감)
+- [x] JSONL 데이터 출력
+
+### Phase 5.6 (Firestore 통합) - 3주 목표
+- [ ] Firestore Service 구현 (CRUD operations)
+- [ ] JobService → Firestore 마이그레이션 (Dual-write)
+- [ ] bb 표기법 통일 (모든 API 응답)
+- [ ] Read-verify 검증 (100개 영상)
+- [ ] Firestore 우선 모드 전환
+- [ ] 1:1 테스트 페어링 100% 완료
+- [ ] 테스트 커버리지 80%+ 달성
+
+### Phase 6 (프로덕션 배포) - 1주 목표
+- [ ] Docker 컨테이너화 완료
+- [ ] docker-compose.yml 작성
+- [ ] CI/CD 파이프라인 구축 (GitHub Actions)
+- [ ] Cloud Run 배포 성공
+- [ ] Google Cloud Logging/Monitoring 설정
+- [ ] Playwright E2E 테스트 100% 통과
+- [ ] 보안 검증 (OWASP Top 10)
+- [ ] 배포 문서 작성
+
+---
+
+## 9. 다음 단계 (Next Steps)
+
+1. **Phase 0 ✅**: PRD 업데이트 완료 (Firestore + bb 표기법)
+
+2. **Phase 0.5**: Task List 생성
    ```bash
    # Claude Code와 대화로 생성 (추천)
    "tasks/prds/0001-prd-poker-video-analyzer.md 읽고 Task List 작성해줘"
    ```
 
 2. **Phase 1**: 기술 검증
-   - Qwen3-VL 로컬 설치 및 테스트
+   - Gemini API 키 설정 및 테스트
    - 샘플 포커 영상 수집 (5개 이상)
-   - 카드 인식 정확도 벤치마크
+   - Gemini 비디오 분석 능력 벤치마크
 
 3. **Phase 2**: MVP 개발 착수
    - FastAPI 백엔드 스켈레톤
@@ -192,10 +407,10 @@ Qwen3-VL 비전 모델을 활용하여 녹화된 포커 게임 영상을 분석�
 ## 9. 부록 (Appendix)
 
 ### 참고 자료
-- [Qwen3-VL GitHub](https://github.com/QwenLM/Qwen3-VL)
-- [Qwen2.5-VL 블로그](https://qwenlm.github.io/blog/qwen2.5-vl/)
-- [poker-vision 프로젝트](https://github.com/MemDbg/poker-vision)
-- [YOLOv8 Poker Card Dataset](https://universe.roboflow.com/augmented-startups/playing-cards-ow27d)
+- [Gemini API - Video Understanding](https://ai.google.dev/gemini-api/docs/video-understanding)
+- [Google AI Studio](https://ai.google.dev/) - API 키 발급
+- [PokerKit GitHub](https://github.com/uoftcprg/pokerkit)
+- [neuron_poker 프로젝트](https://github.com/dickreuter/neuron_poker)
 
 ### 용어 정리
 - **VPIP**: Voluntarily Put money In Pot (자발적 팟 참여율)

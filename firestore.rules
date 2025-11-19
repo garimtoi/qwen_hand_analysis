@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ============================================
+    // Helper Functions
+    // ============================================
+
+    // Check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if user's email is verified
+    function isVerifiedEmail() {
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true;
+    }
+
+    // Check if user has a specific role
+    function hasRole(role) {
+      return isAuthenticated() &&
+        request.auth.token.get('role', '') == role;
+    }
+
+    // Check if user is admin
+    function isAdmin() {
+      return hasRole('admin');
+    }
+
+    // Check if user is system service account
+    function isSystem() {
+      return hasRole('system');
+    }
+
+    // Check if user owns the resource
+    function isOwner(userId) {
+      return isAuthenticated() &&
+        request.auth.uid == userId;
+    }
+
+    // Check if video is public or user has access
+    function canReadVideo(video) {
+      return video.get('is_public', false) == true ||
+        isOwner(video.get('created_by', '')) ||
+        isAdmin();
+    }
+
+    // Rate limiting - prevent rapid writes
+    function rateLimitNotExceeded() {
+      return request.time > resource.data.get('updated_at', request.time) + duration.value(1, 's');
+    }
+
+    // File size validation (5GB limit)
+    function isValidFileSize() {
+      return request.resource.data.get('specs', {}).get('file_size_bytes', 0) < 5368709120;
+    }
+
+    // ============================================
+    // Videos Collection Rules
+    // ============================================
+    match /videos/{videoId} {
+      // PUBLIC READ for prototype phase
+      // TODO: Change to authenticated-only in production
+      allow read: if true;
+
+      // Authenticated users can create videos
+      allow create: if isAuthenticated() &&
+        request.resource.data.get('created_by', '') == request.auth.uid &&
+        isValidFileSize();
+
+      // Owner or admin can update
+      allow update: if (isOwner(resource.data.get('created_by', '')) || isAdmin()) &&
+        rateLimitNotExceeded();
+
+      // Only admin can delete
+      allow delete: if isAdmin();
+    }
+
+    // ============================================
+    // Hands Collection Rules
+    // ============================================
+    match /hands/{handId} {
+      // PUBLIC READ for prototype phase
+      // TODO: Implement video-based access control in production
+      allow read: if true;
+
+      // Only system services or admin can write hands
+      // (Hands are created by backend analysis service)
+      allow create: if isSystem() || isAdmin();
+      allow update: if isSystem() || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ============================================
+    // Players Collection Rules
+    // ============================================
+    match /players/{playerId} {
+      // Public read - player statistics are public
+      allow read: if true;
+
+      // Only admin can modify player data
+      // (Player profiles are managed by admins)
+      allow create: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ============================================
+    // Jobs Collection Rules
+    // ============================================
+    match /jobs/{jobId} {
+      // PUBLIC READ for prototype phase
+      // TODO: Restrict to job owner in production
+      allow read: if true;
+
+      // Authenticated users can create jobs
+      allow create: if isAuthenticated() &&
+        request.resource.data.get('created_by', '') == request.auth.uid;
+
+      // Only system or admin can update job status
+      // (Jobs are updated by backend processing service)
+      allow update: if isSystem() || isAdmin();
+
+      // Only admin can delete jobs
+      allow delete: if isAdmin();
+    }
+
+    // ============================================
+    // User Profiles Collection (Future)
+    // ============================================
+    match /users/{userId} {
+      // Users can read their own profile, admins can read all
+      allow read: if isOwner(userId) || isAdmin();
+
+      // Users can create their own profile on signup
+      allow create: if isAuthenticated() &&
+        request.auth.uid == userId &&
+        request.resource.data.keys().hasAll(['created_at', 'email']);
+
+      // Users can update their own profile with rate limiting
+      allow update: if isOwner(userId) &&
+        rateLimitNotExceeded() &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'permissions']);
+
+      // Soft delete only - no hard deletes
+      allow delete: if false;
+    }
+
+    // ============================================
+    // Admin Statistics Collection (Future)
+    // ============================================
+    match /stats/{statId} {
+      // Public read for general statistics
+      allow read: if true;
+
+      // Only system can write statistics
+      // (Updated by scheduled Cloud Functions)
+      allow write: if isSystem();
+    }
+
+    // ============================================
+    // Audit Logs Collection (Future)
+    // ============================================
+    match /audit_logs/{logId} {
+      // Only admins can read audit logs
+      allow read: if isAdmin();
+
+      // Only system can write audit logs
+      allow create: if isSystem();
+
+      // Audit logs are immutable
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
+
+// ============================================
+// Notes for Production Deployment:
+// ============================================
+// 1. Change all "allow read: if true" to proper auth checks
+// 2. Implement user roles in Firebase Auth custom claims
+// 3. Add IP-based rate limiting via Cloud Armor
+// 4. Enable audit logging for sensitive operations
+// 5. Implement backup strategy with scheduled exports
+// 6. Monitor rule evaluation metrics in Cloud Console
+// 7. Test rules thoroughly with emulator before deployment
+// ============================================

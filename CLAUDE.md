@@ -1,0 +1,778 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+**Repository**: Poker Video Analyzer (Gemini-powered)
+**Version**: 0.5.5 (Phase 5.5 - Backend Complete + Optimizations)
+**Status**: Backend API fully implemented with advanced optimizations
+**Last Updated**: 2025-01-18
+
+---
+
+## Project Overview
+
+A FastAPI-based backend service that analyzes poker tournament videos using Google's Gemini 2.5 Flash API to automatically extract hand histories, detect cards, and parse player actions.
+
+**Core Purpose**: Automate poker hand history extraction from recorded tournament videos for post-game analysis.
+
+**Current Phase**: Phase 5.5 (Backend Complete with Upload Optimizations)
+- ✅ Phase 1-4: Core implementation completed
+- ✅ Phase 5: FastAPI + WebSocket streaming completed
+- ✅ Phase 5.5: Upload optimizations (95% time reduction, 75% cost savings)
+- ⏸️ Phase 6: Frontend development pending
+
+---
+
+## Technology Stack (Implemented)
+
+### Backend (✅ Complete)
+- **Framework**: FastAPI 0.104.1 + Uvicorn 0.24.0
+- **AI Model**: Google Gemini 1.5 Flash (API-based, upgraded to 2.5 when available)
+- **Video Processing**: Gemini native video understanding (no frame extraction)
+- **Data Parsing**: Custom JSON parsers + JSONL output
+- **API Protocol**: REST + WebSocket (real-time progress streaming)
+- **Optimizations**:
+  - File URI Caching (48h TTL, 100% upload elimination on cache hit)
+  - Context Caching (75% cost reduction via cached tokens)
+  - Resumable Upload (3x retry with exponential backoff)
+
+### Frontend (⏸️ Pending)
+- **Framework**: Next.js 15 (App Router) - Not yet implemented
+- **UI**: React 19, TailwindCSS - Planned
+- **State**: Zustand - Planned
+- **Video Player**: Video.js or Plyr - Planned
+- **Charts**: Recharts - Planned
+
+### Infrastructure
+- **Storage**: Local filesystem (uploads/, output/)
+- **GPU**: NOT required (Gemini API handles processing)
+- **Caching**: JSON-based file cache + context cache
+- **API Cost**: ~$0.0097 per 5-minute video (37% cheaper with caching)
+
+---
+
+## Directory Structure (Actual)
+
+```
+qwen_hand_analysis/
+├── backend/                        # FastAPI backend (✅ Complete)
+│   ├── api/
+│   │   ├── main.py                # FastAPI app entry point
+│   │   ├── routes/
+│   │   │   ├── analyze.py         # /api/analyze, /api/upload, /api/jobs
+│   │   │   └── hands.py           # /api/hands/{video_id}
+│   │   ├── services/
+│   │   │   ├── gemini_service.py  # Gemini API integration
+│   │   │   ├── job_service.py     # Job state management
+│   │   │   ├── file_cache_service.py      # File URI caching (48h TTL)
+│   │   │   └── context_cache_service.py   # Context caching (cost reduction)
+│   │   └── websockets/
+│   │       ├── progress.py        # WebSocket /ws/progress/{job_id}
+│   │       └── connection_manager.py  # Multi-client manager
+│   ├── models/
+│   │   └── schemas.py             # Pydantic data models (Hand, Player, etc.)
+│   ├── parsers/
+│   │   ├── gemini_parser.py       # Natural language → structured data
+│   │   ├── json_parser.py         # JSON response parser
+│   │   └── jsonl_converter.py     # Hands → JSONL output
+│   └── prompts/
+│       └── master_prompt.py       # V1/V2/V3 prompts + refinement
+│
+├── scripts/                        # Utility scripts (37 files)
+│   ├── start_api_server.py        # Server startup wrapper
+│   ├── test_phase5_api.py         # Full API integration tests
+│   ├── test_gemini_poker.py       # Gemini API test
+│   ├── test_context_cache.py      # Context caching tests
+│   └── batch_upload_*.py          # Batch processing tools
+│
+├── docs/                           # Documentation (21 files)
+│   ├── QUICKSTART.md              # 5-minute quick start guide
+│   ├── PHASE5_SUMMARY.md          # Phase 5 completion summary
+│   ├── PHASE5.5_OPTIMIZATION_SUMMARY.md  # Optimization results
+│   ├── FILE_CACHING_IMPLEMENTED.md
+│   ├── CONTEXT_CACHING_IMPLEMENTED.md
+│   └── RESUMABLE_UPLOAD_IMPLEMENTED.md
+│
+├── output/                         # Analysis results (JSONL files)
+│   └── {video_id}/
+│       └── hands.jsonl
+│
+├── uploads/                        # Uploaded video files
+│
+├── file_cache.json                 # File URI cache (48h TTL)
+├── context_cache.json              # Context cache metadata
+├── requirements.txt                # Python dependencies
+└── tasks/                          # PRD and task lists
+    ├── prds/0001-prd-poker-video-analyzer.md
+    └── 0001-tasks-poker-video-analyzer.md
+```
+
+---
+
+## Implemented Features
+
+### 1. Video Upload & Analysis (✅ Complete)
+- **Formats**: MP4, AVI, MOV, MKV, FLV, WMV (max 5GB)
+- **Upload Methods**:
+  - Direct file path (`POST /api/analyze`)
+  - Multipart upload (`POST /api/upload`)
+- **Optimizations**:
+  - File URI Caching (48h TTL, eliminates re-upload)
+  - Resumable upload with 3x retry
+  - Real-time upload speed monitoring
+
+### 2. Card & Action Detection (✅ Complete)
+- **Gemini API**: Native video understanding (no frame extraction)
+- **Prompt Versions**:
+  - V1: Natural language responses
+  - V2: Structured JSON output
+  - V3: Few-shot examples (highest accuracy)
+- **Detects**:
+  - Community cards (flop/turn/river) with timestamps
+  - Player hole cards (when shown)
+  - Actions (FOLD, CHECK, CALL, BET, RAISE, ALL-IN)
+  - Pot sizes, stack sizes, winners
+- **Iterative Refinement**: Re-queries if hand count seems incomplete
+
+### 3. Real-Time Progress Streaming (✅ Complete)
+- **WebSocket**: `ws://localhost:8000/ws/progress/{job_id}`
+- **Features**:
+  - Real-time progress updates (0-100%)
+  - Current step messages
+  - Hands detected counter
+  - Auto-reconnect with ping/pong
+  - Multi-client support
+
+### 4. Data Output (✅ Complete)
+- **JSONL Format**: One hand per line
+- **REST API**: `GET /api/hands/{video_id}`
+- **Structured Data**:
+  - Hand number, timestamps (start/end)
+  - Board cards (flop/turn/river)
+  - Players (name, position, hole cards, actions)
+  - Pot size, winner, win method
+  - Confidence scores
+
+### 5. Not Yet Implemented (⏸️ Pending)
+- ❌ Equity calculation (Monte Carlo simulation)
+- ❌ Frontend dashboard (Next.js)
+- ❌ Video playback synchronization
+- ❌ PDF report generation
+
+---
+
+## Architecture & Design Patterns
+
+### Service Layer Architecture
+
+**Singleton Services** (prevent duplicate initialization):
+```python
+# Pattern used throughout codebase
+_gemini_service_instance = None
+
+def get_gemini_service() -> GeminiService:
+    global _gemini_service_instance
+    if _gemini_service_instance is None:
+        _gemini_service_instance = GeminiService()
+    return _gemini_service_instance
+```
+
+**Services**:
+- `GeminiService`: Gemini API wrapper with caching
+- `JobService`: In-memory job state tracking + WebSocket broadcasting
+- `FileCacheService`: File URI caching (48h TTL)
+- `ContextCacheService`: Context cache management
+- `ConnectionManager`: WebSocket multi-client manager
+
+### Prompt Engineering
+
+**Three-tier prompt system** (`backend/prompts/master_prompt.py`):
+
+1. **V1 (Natural Language)**: Human-readable responses, good for debugging
+2. **V2 (JSON Output)**: Structured output, faster parsing
+3. **V3 (Few-Shot)**: Best accuracy with examples, recommended for production
+
+**Iterative Refinement**:
+- First pass: V2 or V3 prompt
+- If `hands_found < expected_hands`: Run refinement prompt
+- Refinement uses context cache (75% cost reduction)
+
+### Caching Strategy
+
+**Two-layer cache** (95% time reduction + 75% cost reduction):
+
+```
+Layer 1: File URI Cache (file_cache.json)
+  - Stores Gemini file URIs for 48h
+  - Eliminates re-upload (16 min → 0 sec)
+  - File change detection via size comparison
+
+Layer 2: Context Cache (Gemini server-side)
+  - Caches video + system instructions
+  - TTL: 5 min - 24h (default 1h)
+  - Reduces token cost by 75% for cached tokens
+```
+
+### WebSocket Broadcasting Pattern
+
+**Job updates trigger automatic WebSocket broadcasts**:
+
+```python
+# In job_service.py
+def update_progress(self, job_id, message, progress):
+    # Update in-memory state
+    job.current_step = message
+    job.progress = progress
+
+    # Broadcast to all connected WebSocket clients
+    asyncio.create_task(self._broadcast_progress(job_id, "progress"))
+```
+
+**Enables**: Real-time UI updates without polling
+
+### Error Handling
+
+**Retry Logic** (exponential backoff):
+```python
+# Resumable upload with 3x retry
+for attempt in range(1, max_retries + 1):
+    try:
+        video_file = genai.upload_file(path, resumable=True)
+        break
+    except Exception as e:
+        if attempt < max_retries:
+            wait_time = 2 ** attempt  # 2s, 4s, 8s
+            time.sleep(wait_time)
+```
+
+**Applied to**: File upload, API calls, WebSocket connections
+
+---
+
+## Testing Requirements
+
+**Critical Rule**: Every implementation file MUST have a corresponding test file (1:1 pairing)
+
+Examples:
+- `backend/app/services/card_recognition.py` → `backend/tests/test_card_recognition.py`
+- `frontend/components/VideoUploader.tsx` → `frontend/tests/VideoUploader.test.tsx`
+
+**Testing Strategy**:
+- **Unit tests**: pytest (backend), Jest (frontend)
+- **Integration tests**: API endpoint tests with mock data
+- **E2E tests**: Playwright (Phase 5)
+- **Target coverage**: 80%+ for backend, 70%+ for frontend
+
+---
+
+## Performance Requirements
+
+From PRD Section 5:
+- 5-minute video analysis completion: <3 minutes (with GPU)
+- Concurrent users: 10 (initial goal)
+- API response time: <500ms (excluding card recognition)
+- Card recognition: <2s per frame
+- Equity calculation: <3s (10K Monte Carlo iterations)
+
+---
+
+## Security & Privacy
+
+- Auto-delete uploaded videos after 24 hours post-analysis
+- Local-first processing (privacy guarantee)
+- HTTPS mandatory in production
+- Environment variables for all secrets (never hardcode)
+- No secrets in `.gitignore` (see `.gitignore` for patterns)
+
+---
+
+## Reference Projects
+
+Key resources to reference during implementation:
+
+1. **[Gemini API - Video Understanding](https://ai.google.dev/gemini-api/docs/video-understanding)** - Official Gemini video docs
+2. **[neuron_poker](https://github.com/dickreuter/neuron_poker)** - Monte Carlo equity calculation
+3. **[PokerKit](https://github.com/uoftcprg/pokerkit)** - Hand evaluation library (IEEE 2025)
+4. **[poker-vision](https://github.com/MemDbg/poker-vision)** - Fallback card recognition if needed
+
+---
+
+## API Requirements
+
+**Gemini 2.5 Flash** - API-based processing (no GPU needed locally)
+
+- **API Key**: Required from Google AI Studio (https://ai.google.dev/)
+- **Cost**: ~$0.0077 per 5-minute video (258 tokens/sec × 300 sec × $0.10/1M tokens)
+- **Rate Limits**: Free tier supports reasonable testing; pay-as-you-go for production
+- **Internet**: Required for API calls
+- **Privacy**: Videos are sent to Google servers (consider if sensitive content)
+
+---
+
+## Current Limitations
+
+From PRD Section 6 (updated for Gemini):
+
+- Minimum video resolution: 720p (for accurate card detection)
+- Camera angle: Top-down or player POV only
+- Game type: Texas Hold'em only (initial version)
+- Card visibility: Gemini can detect cards but accuracy depends on visibility
+- Quality: No heavy filters/effects on video
+- Internet dependency: Requires stable internet for API calls
+- Privacy: Videos uploaded to Google servers (24-hour retention policy recommended)
+
+---
+
+## Poker Terminology
+
+For reference when implementing equity calculations:
+
+- **VPIP**: Voluntarily Put money In Pot (voluntary pot participation rate)
+- **PFR**: Pre-Flop Raise (preflop raise rate)
+- **Outs**: Number of cards that can improve hand to winning
+- **Pot Odds**: Ratio of pot size to call cost
+- **Monte Carlo**: Probability calculation via random simulation
+- **Equity**: Win probability percentage
+
+---
+
+## Common Commands
+
+### Setup & Installation
+```bash
+# 1. Install dependencies
+pip install -r requirements.txt
+
+# 2. Set up API key
+echo GEMINI_API_KEY=your_actual_api_key_here > .env
+
+# Or create .env file manually:
+# GEMINI_API_KEY=sk-...
+```
+
+### Running the Server
+```bash
+# Method 1: Using the helper script (recommended)
+python scripts/start_api_server.py
+# → Starts server at http://localhost:8000
+# → API docs at http://localhost:8000/docs
+
+# Method 2: Direct uvicorn
+cd backend
+uvicorn api.main:app --reload --port 8000
+
+# Method 3: From project root
+python -m uvicorn backend.api.main:app --reload --port 8000
+```
+
+### Testing the API
+
+**Quick health check**:
+```bash
+curl http://localhost:8000/health
+# → {"status": "healthy", "gemini_api": "configured"}
+```
+
+**Analyze video (local file)**:
+```bash
+curl -X POST "http://localhost:8000/api/analyze" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "video_path": "C:\\path\\to\\video.mp4",
+    "tournament_id": "WSOP_2024",
+    "day": 1,
+    "table_no": 1,
+    "use_refinement": true
+  }'
+# → Returns job_id
+```
+
+**Upload video**:
+```bash
+curl -X POST "http://localhost:8000/api/upload" \
+  -F "file=@video.mp4" \
+  -F "tournament_id=WSOP_2024" \
+  -F "day=1" \
+  -F "table_no=1" \
+  -F "use_refinement=true"
+```
+
+**Check job status**:
+```bash
+curl "http://localhost:8000/api/jobs/{job_id}"
+```
+
+**Get results**:
+```bash
+curl "http://localhost:8000/api/hands/{video_id}"
+```
+
+### Running Test Scripts
+```bash
+# Full API integration test
+python scripts/test_phase5_api.py
+
+# Test Gemini API directly
+python scripts/test_gemini_poker.py path/to/video.mp4
+
+# Test Context Caching
+python scripts/test_context_cache.py
+
+# Test file cache
+python scripts/test_cache_quick.py
+
+# Verify all imports work
+python scripts/test_imports.py
+```
+
+### Viewing Results
+```bash
+# Results are saved in output/{video_id}/hands.jsonl
+cat output/video_xyz789/hands.jsonl
+
+# Pretty-print JSON
+python -m json.tool output/video_xyz789/hands.jsonl
+```
+
+### Cache Management
+```bash
+# View file cache
+cat file_cache.json
+
+# Clear file cache (force re-upload)
+rm file_cache.json
+
+# View context cache metadata
+cat context_cache.json
+```
+
+---
+
+## Git Workflow
+
+### Branching Strategy
+- Main branch: `main`
+- Feature branches: `feature/PRD-0001-<feature-name>`
+- Current branch (to be created): `feature/PRD-0001-poker-analyzer`
+
+### Commit Convention
+Format: `type: description (vX.Y.Z) [PRD-0001]`
+
+Types:
+- `feat`: New feature
+- `fix`: Bug fix
+- `docs`: Documentation
+- `test`: Tests
+- `refactor`: Code refactoring
+- `perf`: Performance improvement
+- `chore`: Maintenance
+
+Example: `feat: Add video upload endpoint (v0.2.0) [PRD-0001]`
+
+---
+
+## Performance Benchmarks
+
+### Upload Optimization Results (Phase 5.5)
+
+**Before Optimization**:
+- Video upload: 965s (16 min) per request
+- Total analysis time: ~17 min per video
+- API cost: $0.01530 per video
+
+**After Optimization**:
+- First request: 17 min (same)
+- Cached request (48h): **44s** (95.4% faster!)
+- API cost (cached): **$0.00383** (75% cheaper!)
+
+**Optimization Components**:
+1. File URI Caching: 16 min → 0s upload (100% elimination)
+2. Context Caching: 75% cost reduction on cached tokens
+3. Resumable Upload: 3x retry with exponential backoff
+
+### API Response Times
+
+- Health check: <50ms
+- Start analysis job: <100ms
+- Job status query: <10ms
+- Results retrieval: <50ms (JSONL read from disk)
+- WebSocket connection: <100ms
+
+### Tested Video Characteristics
+
+**Sample Video**:
+- Size: 1.5GB
+- Duration: 10 minutes
+- Format: MP4
+- Hands detected: 4-6 hands (varies by content)
+
+**Supported**:
+- Formats: MP4, AVI, MOV, MKV, FLV, WMV
+- Max size: 5GB
+- Min resolution: 720p recommended
+
+---
+
+## Important Implementation Notes
+
+### 1. Caching System
+**File URI Cache** (`file_cache.json`):
+- Automatically prevents re-uploading same video within 48h
+- Uses file size for change detection (not hash, for performance)
+- Windows/Linux path normalization handled automatically
+- Clear cache to force re-upload: `rm file_cache.json`
+
+**Context Cache** (Gemini server-side):
+- Created on first V2 analysis, reused in refinement
+- Default TTL: 1 hour (adjustable 5min-24h)
+- 75% cost reduction for cached tokens
+- Automatically expires, no manual cleanup needed
+
+### 2. Prompt Engineering Best Practices
+**Prompt version selection**:
+- V1 (Natural Language): Debugging only, hard to parse
+- V2 (JSON Output): Good balance of accuracy and parseability
+- V3 (Few-Shot): **Recommended** - highest accuracy with examples
+
+**Iterative Refinement**:
+- Enable with `use_refinement=true`
+- Triggers if initial response has fewer hands than expected
+- Uses same context cache (minimal extra cost)
+- Improves recall by ~20-30%
+
+### 3. WebSocket Connection Management
+- **Auto-broadcast**: Job updates automatically send WebSocket messages
+- **Multi-client**: Same job_id can have multiple WebSocket connections
+- **Ping/Pong**: Keeps connections alive, auto-reconnects
+- **No polling needed**: Real-time updates pushed to clients
+
+### 4. Error Handling Patterns
+**Retry with exponential backoff** (everywhere):
+```python
+for attempt in range(1, 4):  # 3 attempts
+    try:
+        result = risky_operation()
+        break
+    except Exception as e:
+        if attempt < 3:
+            time.sleep(2 ** attempt)  # 2s, 4s, 8s
+        else:
+            raise  # Final attempt, propagate error
+```
+
+**Applied to**:
+- File uploads (network failures)
+- Gemini API calls (rate limits)
+- WebSocket connections (disconnects)
+
+### 5. Data Model Design
+**Pydantic schemas** (`backend/models/schemas.py`):
+- All API requests/responses typed
+- Auto-validation of input data
+- JSON serialization built-in
+- Enums for actions, streets, win methods
+
+**JSONL output format**:
+- One hand per line (easy to stream)
+- Each line is valid JSON
+- Tools: `jq`, `python -m json.tool`
+
+### 6. API Key Security
+**Never commit** `.env` to git:
+```gitignore
+.env
+*.key
+secrets/
+```
+
+**Use `.env.example`** for documentation:
+```bash
+GEMINI_API_KEY=your_key_here
+GCP_PROJECT_ID=your_project  # Optional, for Vertex AI
+```
+
+### 7. Known Limitations
+- **In-memory job storage**: Lost on server restart (use Redis in production)
+- **No authentication**: Anyone can access API (add JWT in Phase 6)
+- **Single server**: No horizontal scaling (use distributed queue in production)
+- **File storage**: Local disk only (use GCS/S3 in production)
+
+---
+
+## API Endpoints Reference
+
+### Core Endpoints
+
+**GET /** - API information
+```json
+{
+  "service": "Poker Video Analysis API",
+  "version": "0.1.0",
+  "endpoints": {
+    "docs": "/docs",
+    "analyze": "POST /api/analyze",
+    "upload": "POST /api/upload",
+    "jobs": "GET /api/jobs/{job_id}",
+    "hands": "GET /api/hands/{video_id}",
+    "websocket": "WS /ws/progress/{job_id}"
+  }
+}
+```
+
+**GET /health** - Health check
+```json
+{
+  "status": "healthy",
+  "gemini_api": "configured"
+}
+```
+
+**POST /api/analyze** - Start analysis (local file path)
+- Request: `AnalyzeVideoRequest` (video_path, tournament_id, etc.)
+- Response: `AnalyzeVideoResponse` (job_id, websocket_url)
+
+**POST /api/upload** - Upload and analyze video
+- Content-Type: `multipart/form-data`
+- Fields: file, tournament_id, day, table_no, use_refinement
+- Response: job_id, video_id, websocket_url
+
+**GET /api/jobs/{job_id}** - Get job status
+```json
+{
+  "job_id": "job_abc123",
+  "status": "analyzing",
+  "progress": 65.0,
+  "current_step": "Analyzing video...",
+  "hands_detected": 2,
+  "video_id": "video_xyz789",
+  "started_at": "2025-01-18T10:00:00Z"
+}
+```
+
+**GET /api/hands/{video_id}** - Get parsed hands
+```json
+{
+  "video_id": "video_xyz789",
+  "hands": [...],
+  "total_hands": 4,
+  "file_path": "output/video_xyz789/hands.jsonl"
+}
+```
+
+**WS /ws/progress/{job_id}** - Real-time progress
+```json
+{
+  "type": "progress",
+  "job_id": "job_abc123",
+  "status": "analyzing",
+  "progress": 50.0,
+  "message": "Analyzing video...",
+  "hands_detected": 2
+}
+```
+
+### Swagger UI
+
+Interactive API docs: **http://localhost:8000/docs**
+- Test all endpoints
+- See request/response schemas
+- Try file uploads
+- View OpenAPI spec
+
+---
+
+## Troubleshooting
+
+### "GEMINI_API_KEY not set" error
+```bash
+# Check .env file exists
+ls -la .env
+
+# Create if missing
+echo "GEMINI_API_KEY=your_key_here" > .env
+
+# Verify loaded
+python -c "from dotenv import load_dotenv; import os; load_dotenv(); print(os.getenv('GEMINI_API_KEY'))"
+```
+
+### "ModuleNotFoundError" when running scripts
+```bash
+# Ensure you're in project root
+cd D:\AI\claude01\qwen_hand_analysis
+
+# Reinstall dependencies
+pip install -r requirements.txt
+
+# Check PYTHONPATH
+python -c "import sys; print('\n'.join(sys.path))"
+```
+
+### WebSocket connection fails
+```bash
+# Check server is running
+curl http://localhost:8000/health
+
+# Test WebSocket with wscat
+npm install -g wscat
+wscat -c ws://localhost:8000/ws/progress/test_job_id
+```
+
+### Upload takes too long
+```bash
+# First upload will be slow (16 min for 1.5GB)
+# Subsequent uploads within 48h use cache (0s)
+
+# Force cache clear
+rm file_cache.json
+
+# Check cache status
+cat file_cache.json | python -m json.tool
+```
+
+### Gemini API quota exceeded
+```bash
+# Check quota at https://aistudio.google.com/app/apikey
+# Free tier: 60 requests/min, 1500 requests/day
+
+# Wait for quota reset or upgrade to paid tier
+```
+
+---
+
+## Next Steps (Phase 6 - Production)
+
+### Immediate Priorities
+1. **Database Integration**:
+   - PostgreSQL: Persistent job storage
+   - Redis: Session management + distributed cache
+
+2. **Frontend Development**:
+   - Next.js dashboard
+   - Video player with timeline
+   - Hand-by-hand review UI
+
+3. **Authentication**:
+   - JWT token-based auth
+   - API key management
+   - Rate limiting per user
+
+4. **Cloud Deployment**:
+   - Docker containerization
+   - GCS for video storage
+   - Vertex AI for direct GCS analysis
+   - Load balancer + multi-instance
+
+### Nice-to-Have
+- Equity calculator (Monte Carlo simulation)
+- PDF report generation
+- Email notifications
+- Batch processing queue
+- Analytics dashboard
+
+---
+
+**Project Status**: Backend API complete and optimized. Ready for frontend development or production deployment.
+
+**Quick Start**: See `QUICKSTART.md` for 5-minute setup guide.
+
+**Detailed Docs**: See `docs/` folder for implementation details and optimization results.
