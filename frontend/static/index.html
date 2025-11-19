@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Poker Video Analyzer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            color: #2d3748;
+            margin-bottom: 10px;
+            font-size: 2em;
+        }
+
+        .subtitle {
+            color: #718096;
+            margin-bottom: 30px;
+        }
+
+        .section {
+            margin-bottom: 30px;
+        }
+
+        .section-title {
+            font-size: 1.3em;
+            color: #2d3748;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e2e8f0;
+        }
+
+        .btn {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            background: #764ba2;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:disabled {
+            background: #cbd5e0;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .btn-secondary {
+            background: #48bb78;
+        }
+
+        .btn-secondary:hover {
+            background: #38a169;
+        }
+
+        .video-list {
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 15px;
+            background: #f7fafc;
+        }
+
+        .video-item {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            margin-bottom: 8px;
+            background: white;
+            border-radius: 8px;
+            border: 2px solid transparent;
+            transition: all 0.2s ease;
+            position: relative;
+        }
+
+        .video-item:hover {
+            border-color: #667eea;
+            transform: translateX(4px);
+        }
+
+        .video-item.completed {
+            background: #f0fff4;
+            border-left: 4px solid #48bb78;
+        }
+
+        .video-item.failed {
+            background: #fff5f5;
+            border-left: 4px solid #f56565;
+        }
+
+        .completion-badge {
+            position: absolute;
+            right: 12px;
+            top: 12px;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 600;
+        }
+
+        .badge-completed {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .badge-failed {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .video-item input[type="checkbox"] {
+            margin-right: 12px;
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+        }
+
+        .video-info {
+            flex: 1;
+        }
+
+        .video-name {
+            font-weight: 600;
+            color: #2d3748;
+            margin-bottom: 4px;
+        }
+
+        .video-meta {
+            font-size: 0.85em;
+            color: #718096;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #718096;
+        }
+
+        .spinner {
+            border: 3px solid #e2e8f0;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .job-queue {
+            margin-top: 20px;
+        }
+
+        .job-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            background: #edf2f7;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+        }
+
+        .job-item.completed {
+            border-left-color: #48bb78;
+            background: #f0fff4;
+        }
+
+        .job-item.failed {
+            border-left-color: #f56565;
+            background: #fff5f5;
+        }
+
+        .job-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
+        .job-title {
+            font-weight: 600;
+            color: #2d3748;
+        }
+
+        .job-status {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .status-pending {
+            background: #e2e8f0;
+            color: #4a5568;
+        }
+
+        .status-analyzing {
+            background: #bee3f8;
+            color: #2c5282;
+        }
+
+        .status-completed {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status-failed {
+            background: #fed7d7;
+            color: #742a2a;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #e2e8f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #667eea, #764ba2);
+            transition: width 0.3s ease;
+        }
+
+        .job-message {
+            font-size: 0.9em;
+            color: #718096;
+            margin-top: 8px;
+        }
+
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+
+        .input-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .input-group label {
+            font-size: 0.9em;
+            font-weight: 600;
+            color: #4a5568;
+        }
+
+        .input-group input {
+            padding: 8px 12px;
+            border: 2px solid #e2e8f0;
+            border-radius: 6px;
+            font-size: 1em;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .stat-card {
+            background: #f7fafc;
+            padding: 20px;
+            border-radius: 12px;
+            border: 2px solid #e2e8f0;
+        }
+
+        .stat-value {
+            font-size: 2em;
+            font-weight: 700;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            color: #718096;
+            font-size: 0.9em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🃏 Poker Video Analyzer</h1>
+        <p class="subtitle">GCS 영상 자동 분석 시스템 - Gemini 2.0 Flash</p>
+
+        <!-- Statistics -->
+        <div class="stats">
+            <div class="stat-card">
+                <div class="stat-value" id="totalVideos">0</div>
+                <div class="stat-label">Total Videos</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="selectedCount">0</div>
+                <div class="stat-label">Selected</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-value" id="queueCount">0</div>
+                <div class="stat-label">In Queue</div>
+            </div>
+        </div>
+
+        <!-- Video List Section -->
+        <div class="section">
+            <div class="section-title">📹 GCS Video List</div>
+            <div class="controls">
+                <button class="btn" onclick="loadVideos()">🔄 Reload Videos</button>
+                <button class="btn btn-secondary" onclick="selectAll()">☑️ Select All</button>
+                <button class="btn btn-secondary" onclick="deselectAll()">☐ Deselect All</button>
+
+                <div class="input-group">
+                    <label>Filter</label>
+                    <select id="filterStatus" onchange="applyFilter()" style="padding: 8px 12px; border: 2px solid #e2e8f0; border-radius: 6px;">
+                        <option value="all">All Videos</option>
+                        <option value="not_analyzed">Not Analyzed</option>
+                        <option value="completed">Completed</option>
+                        <option value="failed">Failed</option>
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <label>Tournament ID</label>
+                    <input type="text" id="tournamentId" value="wsop_batch" placeholder="e.g., wsop_2024">
+                </div>
+
+                <div class="input-group">
+                    <label>Day</label>
+                    <input type="number" id="day" value="1" placeholder="1">
+                </div>
+
+                <button class="btn" onclick="startBatchAnalysis()" id="analyzeBtn">🚀 Analyze Selected</button>
+            </div>
+
+            <div id="videoList" class="video-list">
+                <div class="loading">
+                    <div class="spinner"></div>
+                    Loading videos...
+                </div>
+            </div>
+        </div>
+
+        <!-- Job Queue Section -->
+        <div class="section">
+            <div class="section-title">⚙️ Analysis Queue</div>
+            <div id="jobQueue" class="job-queue">
+                <p style="text-align: center; color: #718096;">No jobs in queue</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8000/api';
+        const WS_BASE = 'ws://localhost:8000/ws';
+        let videos = [];
+        let completionStatuses = {};
+        let jobs = {};
+        let websockets = {};
+
+        // Load GCS videos
+        async function loadVideos() {
+            try {
+                // Load videos
+                const videosResponse = await fetch(`${API_BASE}/videos/gcs`);
+                const videosData = await videosResponse.json();
+                videos = videosData.videos;
+
+                // Load completion statuses
+                const statusResponse = await fetch(`${API_BASE}/videos/completed`);
+                const statusData = await statusResponse.json();
+                completionStatuses = statusData.completed_videos;
+
+                // Update statistics
+                document.getElementById('totalVideos').textContent = videosData.total_count;
+                updateCompletionStats(statusData.statistics);
+
+                renderVideoList();
+            } catch (error) {
+                console.error('Failed to load videos:', error);
+                document.getElementById('videoList').innerHTML =
+                    '<div class="loading" style="color: #f56565;">Failed to load videos. Make sure the API server is running.</div>';
+            }
+        }
+
+        // Update completion statistics
+        function updateCompletionStats(stats) {
+            if (stats) {
+                const completedStat = document.querySelector('.stat-card:nth-child(3) .stat-value');
+                const queueStat = document.querySelector('.stat-card:nth-child(3) .stat-label');
+                if (completedStat && queueStat) {
+                    completedStat.textContent = stats.completed_count || 0;
+                    queueStat.textContent = `Completed (${stats.total_hands_detected || 0} hands)`;
+                }
+            }
+        }
+
+        // Render video list
+        function renderVideoList() {
+            const listEl = document.getElementById('videoList');
+
+            if (videos.length === 0) {
+                listEl.innerHTML = '<div class="loading">No videos found in GCS bucket</div>';
+                return;
+            }
+
+            listEl.innerHTML = videos.map((video, index) => {
+                const status = completionStatuses[video.gcs_uri];
+                const statusClass = status ? status.status : 'not_analyzed';
+                const itemClass = status ? (status.status === 'completed' ? 'completed' : status.status === 'failed' ? 'failed' : '') : '';
+
+                let badge = '';
+                if (status && status.status === 'completed') {
+                    badge = `<span class="completion-badge badge-completed">✓ ${status.hands_count} hands</span>`;
+                } else if (status && status.status === 'failed') {
+                    badge = `<span class="completion-badge badge-failed">✗ Failed</span>`;
+                }
+
+                return `
+                    <div class="video-item ${itemClass}" data-status="${statusClass}">
+                        <input type="checkbox" id="video-${index}" value="${video.gcs_uri}"
+                               onchange="updateSelectedCount()">
+                        <div class="video-info">
+                            <div class="video-name">${video.filename}</div>
+                            <div class="video-meta">
+                                ${video.size_mb} MB · ${new Date(video.updated_at).toLocaleDateString()}
+                            </div>
+                        </div>
+                        ${badge}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Apply filter
+        function applyFilter() {
+            const filter = document.getElementById('filterStatus').value;
+            const items = document.querySelectorAll('.video-item');
+
+            items.forEach(item => {
+                const status = item.dataset.status;
+
+                if (filter === 'all') {
+                    item.style.display = 'flex';
+                } else {
+                    item.style.display = status === filter ? 'flex' : 'none';
+                }
+            });
+
+            updateSelectedCount();
+        }
+
+        // Update selected count
+        function updateSelectedCount() {
+            // Count only visible checked items
+            const allChecked = document.querySelectorAll('#videoList input[type="checkbox"]:checked');
+            const visibleChecked = Array.from(allChecked).filter(cb => {
+                const item = cb.closest('.video-item');
+                return item && item.style.display !== 'none';
+            });
+            document.getElementById('selectedCount').textContent = visibleChecked.length;
+        }
+
+        // Select/Deselect all
+        function selectAll() {
+            document.querySelectorAll('#videoList input[type="checkbox"]').forEach(cb => cb.checked = true);
+            updateSelectedCount();
+        }
+
+        function deselectAll() {
+            document.querySelectorAll('#videoList input[type="checkbox"]').forEach(cb => cb.checked = false);
+            updateSelectedCount();
+        }
+
+        // Start batch analysis
+        async function startBatchAnalysis() {
+            const selectedUris = Array.from(document.querySelectorAll('#videoList input[type="checkbox"]:checked'))
+                .map(cb => cb.value);
+
+            if (selectedUris.length === 0) {
+                alert('Please select at least one video');
+                return;
+            }
+
+            const tournamentId = document.getElementById('tournamentId').value || 'wsop_batch';
+            const day = parseInt(document.getElementById('day').value) || 1;
+
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            analyzeBtn.disabled = true;
+            analyzeBtn.textContent = '⏳ Starting...';
+
+            try {
+                const response = await fetch(`${API_BASE}/analyze/batch`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        video_uris: selectedUris,
+                        tournament_id: tournamentId,
+                        day: day,
+                        use_refinement: false  // Fast mode for batch
+                    })
+                });
+
+                const data = await response.json();
+                console.log('Batch analysis started:', data);
+
+                // Add jobs to queue
+                data.job_ids.forEach((jobId, index) => {
+                    addJobToQueue(jobId, selectedUris[index]);
+                    connectWebSocket(jobId);
+                });
+
+                alert(`Started analysis for ${data.total_videos} videos`);
+
+            } catch (error) {
+                console.error('Failed to start batch analysis:', error);
+                alert('Failed to start analysis. Check console for details.');
+            } finally {
+                analyzeBtn.disabled = false;
+                analyzeBtn.textContent = '🚀 Analyze Selected';
+            }
+        }
+
+        // Add job to queue UI
+        function addJobToQueue(jobId, videoUri) {
+            const filename = videoUri.split('/').pop();
+
+            jobs[jobId] = {
+                id: jobId,
+                filename: filename,
+                status: 'pending',
+                progress: 0,
+                message: 'Waiting to start...'
+            };
+
+            renderJobQueue();
+        }
+
+        // Render job queue
+        function renderJobQueue() {
+            const queueEl = document.getElementById('jobQueue');
+            const jobList = Object.values(jobs);
+
+            document.getElementById('queueCount').textContent = jobList.length;
+
+            if (jobList.length === 0) {
+                queueEl.innerHTML = '<p style="text-align: center; color: #718096;">No jobs in queue</p>';
+                return;
+            }
+
+            queueEl.innerHTML = jobList.map(job => {
+                const statusClass = `status-${job.status}`;
+                const itemClass = job.status === 'completed' ? 'completed' : job.status === 'failed' ? 'failed' : '';
+
+                return `
+                    <div class="job-item ${itemClass}">
+                        <div class="job-header">
+                            <div class="job-title">${job.filename}</div>
+                            <div class="job-status ${statusClass}">${job.status.toUpperCase()}</div>
+                        </div>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: ${job.progress}%"></div>
+                        </div>
+                        <div class="job-message">${job.message}</div>
+                        ${job.hands_detected ? `<div class="job-message">✅ Detected ${job.hands_detected} hands</div>` : ''}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Connect WebSocket for job progress
+        function connectWebSocket(jobId) {
+            const ws = new WebSocket(`${WS_BASE}/progress/${jobId}`);
+
+            ws.onopen = () => {
+                console.log(`WebSocket connected for job ${jobId}`);
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                console.log('WebSocket message:', data);
+
+                if (jobs[jobId]) {
+                    jobs[jobId].status = data.status;
+                    jobs[jobId].progress = data.progress;
+                    jobs[jobId].message = data.message;
+                    if (data.hands_detected) {
+                        jobs[jobId].hands_detected = data.hands_detected;
+                    }
+                    renderJobQueue();
+                }
+
+                // Close WebSocket when job completes
+                if (data.status === 'completed' || data.status === 'failed') {
+                    ws.close();
+                    delete websockets[jobId];
+
+                    // Reload completion statuses after a short delay
+                    setTimeout(() => {
+                        loadVideos();  // Refresh video list with updated completion status
+                    }, 1000);
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error(`WebSocket error for job ${jobId}:`, error);
+            };
+
+            websockets[jobId] = ws;
+        }
+
+        // Initialize on load
+        document.addEventListener('DOMContentLoaded', () => {
+            loadVideos();
+        });
+    </script>
+</body>
+</html>
