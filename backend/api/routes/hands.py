@@ -5,6 +5,7 @@
 from fastapi import APIRouter, HTTPException
 from backend.api.schemas import HandsListResponse, HandSummary, ErrorResponse
 from backend.api.services.job_service import get_job_service
+from backend.storage.firestore_writer import FirestoreWriter
 
 
 router = APIRouter()
@@ -67,3 +68,62 @@ async def get_hands(video_id: str):
         total_hands=len(hand_summaries),
         hands=hand_summaries
     )
+
+
+@router.get(
+    "/hands/firestore/{video_id}",
+    response_model=HandsListResponse,
+    responses={
+        404: {"model": ErrorResponse}
+    },
+    summary="Firestore에서 핸드 데이터 조회",
+    description="Firestore에서 영상 ID로 분석된 핸드 데이터를 조회합니다."
+)
+async def get_hands_from_firestore(video_id: str):
+    """
+    Firestore에서 핸드 데이터 조회
+
+    영상 ID로 Firestore에 저장된 핸드 데이터를 조회합니다.
+    """
+    try:
+        firestore_writer = FirestoreWriter()
+
+        # Firestore에서 핸드 목록 조회
+        hands_ref = firestore_writer.db.collection('hands')
+        query = hands_ref.where('video_id', '==', video_id).order_by('hand_number')
+        hands = query.stream()
+
+        hand_summaries = []
+        for hand_doc in hands:
+            hand_data = hand_doc.to_dict()
+            hand_summaries.append(
+                HandSummary(
+                    hand_id=hand_doc.id,
+                    hand_number=hand_data.get('hand_number', 0),
+                    start_sec=hand_data.get('start_sec', 0.0),
+                    end_sec=hand_data.get('end_sec', 0.0),
+                    duration_sec=hand_data.get('duration_sec', 0.0),
+                    winner=hand_data.get('winner'),
+                    pot_size_bb=hand_data.get('pot_bb'),
+                    confidence=hand_data.get('confidence', 1.0),
+                    tags=hand_data.get('tags', [])
+                )
+            )
+
+        if not hand_summaries:
+            raise HTTPException(
+                status_code=404,
+                detail=f"No hands found for video: {video_id}"
+            )
+
+        return HandsListResponse(
+            video_id=video_id,
+            total_hands=len(hand_summaries),
+            hands=hand_summaries
+        )
+
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error querying Firestore: {str(e)}"
+        )

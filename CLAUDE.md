@@ -932,8 +932,127 @@ interface AnalysisBatch {
 
 ---
 
+## Documentation Guidelines
+
+### Core Principle: Update, Don't Create
+
+**CRITICAL**: When adding new information, **ALWAYS update existing core documents** instead of creating new files.
+
+**Core Documents** (These are the ONLY user-facing documentation):
+1. **docs/README.md** - User overview + quick start (Korean)
+2. **docs/DOCS.md** - Complete technical guide (English)
+
+**Rules**:
+- ✅ **Update** existing sections in docs/README.md or docs/DOCS.md
+- ✅ **Append** new sections to docs/DOCS.md with Table of Contents update
+- ❌ **Never create** new markdown files in docs/ folder
+- ❌ **Never create** separate files for features, guides, or FAQs
+
+**Examples**:
+
+**❌ Bad** (Creating new files):
+```bash
+# Don't do this
+docs/GEMINI_QUALITY_SYSTEM.md  # New file
+docs/DATA_FLOW.md  # New file
+docs/API_GUIDE.md  # New file
+```
+
+**✅ Good** (Updating existing):
+```bash
+# Update Table of Contents
+docs/DOCS.md
+  9. Quality Validation System  # New section
+  10. Data Flow & Ecosystem      # New section
+
+# Append content to existing file
+docs/DOCS.md (line 650+)
+  ## Quality Validation System
+  ...
+  ## Data Flow & Ecosystem
+  ...
+```
+
+### Folder Structure
+
+**Root Level** (Only essential files):
+```
+qwen_hand_analysis/
+├── CLAUDE.md          # Development guide (this file)
+├── CHANGELOG.md       # Version history
+├── README.md          # Navigation (points to docs/)
+├── .gitignore
+├── requirements.txt
+└── ...
+```
+
+**docs/** (User documentation):
+```
+docs/
+├── README.md   # User overview (Korean) - 단 하나의 진입점
+└── DOCS.md     # Technical guide (English) - 모든 기술 내용
+```
+
+**tasks/** (Development):
+```
+tasks/
+├── prds/       # Product requirements
+└── *.md        # Task breakdowns
+```
+
+**archive/** (Historical):
+```
+archive/
+├── old_docs/          # Pre-cleanup documentation
+├── old_docs_folder/   # Previous docs/ contents
+└── ...
+```
+
+### When to Update Which Document
+
+**docs/README.md** (User-facing, Korean):
+- Project overview and ecosystem
+- Quick start guide (5 min)
+- Common commands
+- Troubleshooting FAQ
+- Quick links
+
+**docs/DOCS.md** (Technical, English):
+- Architecture details
+- Database schema
+- API documentation
+- Integration guides
+- Performance optimization
+- System internals
+
+**CLAUDE.md** (Developer, English):
+- Development workflow
+- PRD references
+- Git conventions
+- Testing requirements
+- Implementation notes
+
+### Documentation Maintenance
+
+**Before creating ANY new .md file**, ask:
+1. Can this be a section in docs/DOCS.md? (Usually YES)
+2. Is this temporary? (Use archive/ or delete after use)
+3. Is this for developers? (Update CLAUDE.md or tasks/)
+
+**Never commit**:
+- Temporary analysis files (PROJECT_CLEANUP_REPORT.md, etc.)
+- Duplicate documentation
+- Outdated guides
+
+**File Count Target**:
+- docs/: **2 files** (README.md + DOCS.md)
+- Root: **5-8 essential files** (CLAUDE.md, CHANGELOG.md, etc.)
+- Total markdown: **<15 files** in entire project
+
+---
+
 **Project Status**: Backend API complete and optimized. Ready for frontend development or production deployment.
 
-**Quick Start**: See `QUICKSTART.md` for 5-minute setup guide.
+**Quick Start**: See `docs/README.md` for 5-minute setup guide.
 
-**Detailed Docs**: See `docs/` folder for implementation details and optimization results.
+**Detailed Docs**: See `docs/DOCS.md` for implementation details and optimization results.

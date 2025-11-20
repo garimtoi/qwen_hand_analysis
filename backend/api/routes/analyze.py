@@ -8,14 +8,26 @@ from backend.api.schemas import (
     AnalyzeVideoRequest,
     AnalyzeVideoResponse,
     JobStatusResponse,
-    ErrorResponse
+    ErrorResponse,
+    BatchAnalyzeRequest,
+    BatchAnalyzeResponse
 )
 from backend.api.services.gemini_service import get_gemini_service
 from backend.api.services.job_service import get_job_service
+from backend.api.services.completion_tracker import get_completion_tracker
 from backend.parsers.jsonl_converter import convert_and_save
+from backend.storage.gcs_uploader import GCSUploader
 import os
+import sys
 import shutil
-from typing import Optional
+from pathlib import Path
+from typing import Optional, List
+from dotenv import load_dotenv
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
+
+load_dotenv()
 
 
 router = APIRouter()
@@ -33,7 +45,6 @@ def run_analysis_task(job_id: str):
         job_id: 작업 ID
     """
     job_service = get_job_service()
-    gemini_service = get_gemini_service()
 
     job = job_service.get_job(job_id)
     if not job:
@@ -43,45 +54,90 @@ def run_analysis_task(job_id: str):
         # 작업 시작
         job_service.start_job(job_id)
 
-        # 진행 상황 콜백
-        def progress_callback(message: str, progress: float):
-            hands_detected = None
-            if "hands detected" in message.lower():
-                # Extract number of hands from message
-                import re
-                match = re.search(r'(\d+)\s+hands', message)
-                if match:
-                    hands_detected = int(match.group(1))
+        # Check if video_path is GCS URI
+        if job.video_path.startswith("gs://"):
+            # GCS direct analysis
+            from scripts.analyze_gcs_direct import analyze_gcs_video_direct
 
-            job_service.update_progress(
-                job_id,
-                message,
-                progress,
-                hands_detected
+            job_service.update_progress(job_id, "Starting GCS direct analysis...", 0)
+
+            hands = analyze_gcs_video_direct(
+                gcs_uri=job.video_path,
+                tournament_id=job.tournament_id or "unknown",
+                day=job.day or 1,
+                table_no=job.table_no or 1,
+                small_blind=getattr(job, 'small_blind', 50),
+                big_blind=getattr(job, 'big_blind', 100),
+                ante=getattr(job, 'ante', 0),
+                upload_to_gcs=True  # Auto-upload to GCS
             )
 
-        # Gemini 분석 (V2 + Refinement)
-        hands = gemini_service.analyze_with_refinement(
-            video_path=job.video_path,
-            video_duration_sec=None,  # TODO: Get from video metadata
-            tournament_id=job.tournament_id,
-            day=job.day,
-            table_no=job.table_no,
-            use_refinement=job.use_refinement,
-            expected_hands=job.expected_hands,
-            progress_callback=progress_callback
-        )
+            job_service.update_progress(job_id, "Analysis and upload complete", 100, len(hands))
 
-        # JSONL 변환 및 저장
-        output_dir = os.path.join("output", job.video_id)
-        convert_and_save(hands, video_id=job.video_id, output_dir=output_dir)
+        else:
+            # Local file analysis
+            gemini_service = get_gemini_service()
+
+            # 진행 상황 콜백
+            def progress_callback(message: str, progress: float):
+                hands_detected = None
+                if "hands detected" in message.lower():
+                    import re
+                    match = re.search(r'(\d+)\s+hands', message)
+                    if match:
+                        hands_detected = int(match.group(1))
+
+                job_service.update_progress(
+                    job_id,
+                    message,
+                    progress,
+                    hands_detected
+                )
+
+            # Gemini 분석 (V2 + Refinement)
+            hands = gemini_service.analyze_with_refinement(
+                video_path=job.video_path,
+                video_duration_sec=None,
+                tournament_id=job.tournament_id,
+                day=job.day,
+                table_no=job.table_no,
+                use_refinement=job.use_refinement,
+                expected_hands=job.expected_hands,
+                progress_callback=progress_callback
+            )
+
+            # JSONL 변환 및 저장
+            output_dir = os.path.join("output", job.video_id)
+            convert_and_save(hands, video_id=job.video_id, output_dir=output_dir)
 
         # 작업 완료
         job_service.complete_job(job_id, hands)
 
+        # 완료 상태 자동 마킹
+        if job.video_path.startswith("gs://"):
+            tracker = get_completion_tracker()
+            tracker.mark_completed(
+                gcs_uri=job.video_path,
+                hands_count=len(hands),
+                job_id=job_id,
+                video_id=job.video_id
+            )
+
     except Exception as e:
+        import traceback
+        error_msg = f"{str(e)}\n{traceback.format_exc()}"
+
         # 작업 실패
-        job_service.fail_job(job_id, str(e))
+        job_service.fail_job(job_id, error_msg)
+
+        # 실패 상태 마킹
+        if job.video_path.startswith("gs://"):
+            tracker = get_completion_tracker()
+            tracker.mark_failed(
+                gcs_uri=job.video_path,
+                error=str(e),
+                job_id=job_id
+            )
 
 
 @router.post(
@@ -120,6 +176,9 @@ async def analyze_video(
         tournament_id=request.tournament_id,
         day=request.day,
         table_no=request.table_no,
+        small_blind=request.small_blind,
+        big_blind=request.big_blind,
+        ante=request.ante,
         use_refinement=request.use_refinement,
         expected_hands=request.expected_hands
     )
@@ -259,3 +318,92 @@ async def get_job_status(job_id: str):
         started_at=job.started_at,
         completed_at=job.completed_at
     )
+
+
+@router.post(
+    "/analyze/batch",
+    response_model=BatchAnalyzeResponse,
+    responses={
+        400: {"model": ErrorResponse},
+        500: {"model": ErrorResponse}
+    },
+    summary="배치 분석 (여러 영상 순차 처리)",
+    description="여러 GCS 영상을 순차적으로 분석합니다."
+)
+async def batch_analyze(
+    request: BatchAnalyzeRequest,
+    background_tasks: BackgroundTasks
+):
+    """
+    여러 영상을 순차적으로 분석
+
+    - GCS URI 리스트를 받아 순차적으로 처리
+    - 각 영상별로 개별 job_id 생성
+    - 전체 배치에 대한 batch_id 반환
+    """
+    import uuid
+
+    if not request.video_uris:
+        raise HTTPException(
+            status_code=400,
+            detail="video_uris list cannot be empty"
+        )
+
+    batch_id = f"batch_{uuid.uuid4().hex[:8]}"
+    job_service = get_job_service()
+    job_ids = []
+
+    # 각 영상에 대해 작업 생성
+    for i, gcs_uri in enumerate(request.video_uris, 1):
+        # Extract table number from position (optional)
+        table_no = i if request.day is not None else None
+
+        job = job_service.create_job(
+            video_path=gcs_uri,  # GCS URI를 그대로 전달
+            tournament_id=request.tournament_id,
+            day=request.day,
+            table_no=table_no,
+            use_refinement=request.use_refinement,
+            expected_hands=None
+        )
+        job_ids.append(job.job_id)
+
+    # 순차 실행을 위한 백그라운드 태스크 추가
+    # 첫 번째 작업부터 순차적으로 시작
+    if job_ids:
+        background_tasks.add_task(run_batch_analysis, job_ids)
+
+    return BatchAnalyzeResponse(
+        batch_id=batch_id,
+        total_videos=len(request.video_uris),
+        job_ids=job_ids,
+        message=f"Batch analysis started for {len(request.video_uris)} videos (sequential processing)"
+    )
+
+
+async def run_batch_analysis(job_ids: List[str]):
+    """
+    배치 분석 순차 실행
+
+    Args:
+        job_ids: 작업 ID 리스트 (순차 실행)
+    """
+    import asyncio
+
+    for job_id in job_ids:
+        # 각 작업을 순차적으로 실행
+        run_analysis_task(job_id)
+
+        # Wait for job to complete or fail
+        job_service = get_job_service()
+        while True:
+            job = job_service.get_job(job_id)
+            if not job:
+                break
+
+            if job.status in ["completed", "failed"]:
+                print(f"[Batch] Job {job_id} finished with status: {job.status}")
+                break
+
+            # 1초마다 상태 체크
+            await asyncio.sleep(1)

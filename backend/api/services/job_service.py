@@ -31,6 +31,9 @@ class Job:
         tournament_id: Optional[str] = None,
         day: Optional[int] = None,
         table_no: Optional[int] = None,
+        small_blind: int = 50,
+        big_blind: int = 100,
+        ante: int = 0,
         use_refinement: bool = True,
         expected_hands: Optional[int] = None
     ):
@@ -40,6 +43,9 @@ class Job:
         self.tournament_id = tournament_id
         self.day = day
         self.table_no = table_no
+        self.small_blind = small_blind
+        self.big_blind = big_blind
+        self.ante = ante
         self.use_refinement = use_refinement
         self.expected_hands = expected_hands
 
@@ -151,6 +157,9 @@ class JobService:
         tournament_id: Optional[str] = None,
         day: Optional[int] = None,
         table_no: Optional[int] = None,
+        small_blind: int = 50,
+        big_blind: int = 100,
+        ante: int = 0,
         use_refinement: bool = True,
         expected_hands: Optional[int] = None
     ) -> Job:
@@ -162,6 +171,9 @@ class JobService:
             tournament_id: 토너먼트 ID
             day: Day 번호
             table_no: 테이블 번호
+            small_blind: Small blind 값
+            big_blind: Big blind 값
+            ante: Ante 값
             use_refinement: Refinement 사용 여부
             expected_hands: 예상 핸드 수
 
@@ -179,6 +191,9 @@ class JobService:
             tournament_id=tournament_id,
             day=day,
             table_no=table_no,
+            small_blind=small_blind,
+            big_blind=big_blind,
+            ante=ante,
             use_refinement=use_refinement,
             expected_hands=expected_hands
         )

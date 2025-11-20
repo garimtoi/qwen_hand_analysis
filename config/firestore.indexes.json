@@ -1,0 +1,336 @@
+{
+  "indexes": [
+    {
+      "__comment__": "Query videos by tournament year and creation date",
+      "collectionGroup": "videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tournament.year",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "created_at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Filter videos by processing status",
+      "collectionGroup": "videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "processing.status",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "updated_at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find videos by tournament, day, and table",
+      "collectionGroup": "videos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tournament.id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tournament.day",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "tournament.table_no",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Query hands by video and hand number",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "video_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "hand_number",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Query hands by video and timeline",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "video_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeline.start_sec",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find hands by player with confidence sorting",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "players.name",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "ai_analysis.confidence",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find hands by winner and pot size",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "result.winner",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pot.total.bb",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Query hands by tags",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "ai_analysis.tags",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "timeline.start_sec",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find showdown hands by pot size",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "has_showdown",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pot.total.bb",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find all-in situations",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "is_all_in",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "timeline.start_sec",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Query hands by pot size category",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "pot_size_category",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "pot.total.bb",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find hands with specific board cards (flop texture)",
+      "collectionGroup": "hands",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "board.flop",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "timeline.start_sec",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Player statistics - most active players",
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "stats.total_hands",
+          "order": "DESCENDING"
+        },
+        {
+          "fieldPath": "canonical_name",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Verified players by popularity",
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "verified",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "popularity_score",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Players by win rate",
+      "collectionGroup": "players",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "stats.total_hands",
+          "mode": "ASCENDING"
+        },
+        {
+          "fieldPath": "stats.total_winnings_bb",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Query jobs by status and creation time",
+      "collectionGroup": "jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status.current",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status.created_at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Find jobs for a specific video",
+      "collectionGroup": "jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "video_id",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status.created_at",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "__comment__": "Active jobs by priority",
+      "collectionGroup": "jobs",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "status.current",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "priority",
+          "order": "DESCENDING"
+        }
+      ]
+    }
+  ],
+  "fieldOverrides": [
+    {
+      "__comment__": "Optimize video_id lookups across all collections",
+      "collectionGroup": "hands",
+      "fieldPath": "video_id",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    },
+    {
+      "__comment__": "Optimize player name searches",
+      "collectionGroup": "hands",
+      "fieldPath": "players.name",
+      "indexes": [
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    },
+    {
+      "__comment__": "Optimize tag searches",
+      "collectionGroup": "hands",
+      "fieldPath": "ai_analysis.tags",
+      "indexes": [
+        {
+          "arrayConfig": "CONTAINS",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    },
+    {
+      "__comment__": "Optimize confidence score filtering",
+      "collectionGroup": "hands",
+      "fieldPath": "ai_analysis.confidence",
+      "indexes": [
+        {
+          "order": "ASCENDING",
+          "queryScope": "COLLECTION"
+        },
+        {
+          "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    }
+  ]
+}
