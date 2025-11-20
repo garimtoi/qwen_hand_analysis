@@ -1,0 +1,382 @@
+[
+  {
+    "video_ref_id": "wsop24_ev1_part1",
+    "media_refs": {
+      "master_gcs_uri": "gs://wsop-archive-raw/Archive-MAM_Sample.mp4",
+      "time_range": {
+        "start_seconds": 100.0,
+        "end_seconds": 220.0,
+        "duration_seconds": 120.0
+      }
+    },
+    "game_logic": {
+      "stage": "Flop",
+      "pot_final": 150000
+    },
+    "hand_id": "h_wsop24_ev1_17150020",
+    "players": [
+      {
+        "display_name": "Player A",
+        "position": "BTN"
+      },
+      {
+        "display_name": "Player B",
+        "position": "BB"
+      }
+    ],
+    "_doc_id": "h_wsop24_ev1_17150020"
+  },
+  {
+    "video_ref_id": "wsop24_ev1_part1",
+    "media_refs": {
+      "master_gcs_uri": "gs://wsop-archive-raw/Archive-MAM_Sample.mp4",
+      "time_range": {
+        "start_seconds": 500.0,
+        "end_seconds": 680.0,
+        "duration_seconds": 180.0
+      }
+    },
+    "game_logic": {
+      "stage": "River",
+      "pot_final": 250000
+    },
+    "hand_id": "h_wsop24_ev1_sample_02",
+    "players": [
+      {
+        "display_name": "Player C",
+        "position": "UTG"
+      },
+      {
+        "display_name": "Player D",
+        "position": "CO"
+      }
+    ],
+    "_doc_id": "h_wsop24_ev1_sample_02"
+  },
+  {
+    "video_ref_id": "wsop24_ev1_part1",
+    "media_refs": {
+      "master_gcs_uri": "gs://wsop-archive-raw/Archive-MAM_Sample.mp4",
+      "time_range": {
+        "start_seconds": 1420.5,
+        "end_seconds": 1580.25,
+        "duration_seconds": 159.75
+      }
+    },
+    "game_logic": {
+      "stage": "Final Table",
+      "pot_final": 5000000
+    },
+    "hand_id": "h_wsop24_ev1_sample_03",
+    "players": [
+      {
+        "display_name": "Phil Hellmuth",
+        "position": "BTN"
+      },
+      {
+        "display_name": "Tom Dwan",
+        "position": "BB"
+      }
+    ],
+    "_doc_id": "h_wsop24_ev1_sample_03"
+  },
+  {
+    "media_refs": {
+      "master_gcs_uri": "gs://wsop-archive-raw/Archive-MAM_Sample.mp4",
+      "time_range": {
+        "start_seconds": 1498.5,
+        "end_seconds": 1556.5,
+        "duration_seconds": 58.0
+      }
+    },
+    "pot": {
+      "pot_preflop": 3400,
+      "pot_final": 125000
+    },
+    "hand_id": "h_wsop24_ev1_short_clip_01",
+    "players": [
+      {
+        "display_name": "Sample Player 1",
+        "position": "BTN"
+      },
+      {
+        "display_name": "Sample Player 2",
+        "position": "BB"
+      }
+    ],
+    "video_ref_id": "wsop24_ev1_part1_short",
+    "blinds": {
+      "ante": 200,
+      "small_blind": 1000,
+      "big_blind": 2000
+    },
+    "event_id": "wsop24_ev1",
+    "hand_number": 999,
+    "table_id": "feature_table_1",
+    "_doc_id": "h_wsop24_ev1_short_clip_01"
+  },
+  {
+    "created_at": "2025-11-20 03:57:50.967000+00:00",
+    "players_count": 1,
+    "tags": [],
+    "pot_bb": 6.0,
+    "hand_id": "test_firestore_day1_table1_h001",
+    "duration_sec": 66.0,
+    "validation_issues": [
+      {
+        "field": "players_count",
+        "message": "Important field 'players_count' is missing or null",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "win_method",
+        "message": "Important field 'win_method' is missing or null",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "players.player_0.player_name",
+        "message": "Mandatory field 'player_name' missing for player player_0",
+        "severity": "error",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "winner",
+        "message": "Winner 'GREEN' not found in players list: [None]",
+        "severity": "error",
+        "suggestion": null,
+        "category": "consistency"
+      },
+      {
+        "field": "is_winner",
+        "message": "Winner 'GREEN' not flagged with is_winner=true",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "consistency"
+      }
+    ],
+    "tournament_id": "test",
+    "updated_at": "2025-11-20 03:57:50.967000+00:00",
+    "validation_warnings_count": 3,
+    "board_cards": [],
+    "validation_errors_count": 2,
+    "auto_fixes_count": 0,
+    "end_sec": 86.0,
+    "winner": "GREEN",
+    "video_id": "test_firestore_day1_table1",
+    "start_sec": 20.0,
+    "confidence": 0.74,
+    "hand_number": 1,
+    "pot_chips": 600,
+    "_doc_id": "test_firestore_day1_table1_h001",
+    "_subcollections": {
+      "players": [
+        {
+          "player_id": "test_firestore_day1_table1_h001_p0",
+          "is_winner": true,
+          "hole_cards": [
+            "3h",
+            "3c"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h001_p0"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h001_p1",
+          "is_winner": false,
+          "hole_cards": [
+            "As",
+            "5s"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h001_p1"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h001_p2",
+          "is_winner": false,
+          "hole_cards": [
+            "Td",
+            "8d"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h001_p2"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h001_p3",
+          "is_winner": false,
+          "hole_cards": [
+            "4c",
+            "4d"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h001_p3"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h001_p4",
+          "is_winner": true,
+          "hole_cards": [
+            "Ad",
+            "7h"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h001_p4"
+        }
+      ],
+      "actions": [
+        {
+          "timestamp_sec": 30.0,
+          "action_type": "RAISE",
+          "action_id": "test_firestore_day1_table1_h001_a0",
+          "street": "PREFLOP",
+          "_doc_id": "test_firestore_day1_table1_h001_a0"
+        },
+        {
+          "timestamp_sec": 74.0,
+          "action_type": "CHECK",
+          "action_id": "test_firestore_day1_table1_h001_a1",
+          "street": "TURN",
+          "_doc_id": "test_firestore_day1_table1_h001_a1"
+        },
+        {
+          "timestamp_sec": 173.0,
+          "action_type": "BET",
+          "action_id": "test_firestore_day1_table1_h001_a2",
+          "street": "RIVER",
+          "_doc_id": "test_firestore_day1_table1_h001_a2"
+        }
+      ]
+    }
+  },
+  {
+    "created_at": "2025-11-20 03:57:51.089000+00:00",
+    "players_count": 3,
+    "tags": [],
+    "pot_bb": 44.1,
+    "hand_id": "test_firestore_day1_table1_h002",
+    "duration_sec": 69.0,
+    "validation_issues": [
+      {
+        "field": "players_count",
+        "message": "Important field 'players_count' is missing or null",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "win_method",
+        "message": "Important field 'win_method' is missing or null",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "players.player_0.player_name",
+        "message": "Mandatory field 'player_name' missing for player player_0",
+        "severity": "error",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "players.player_1.player_name",
+        "message": "Mandatory field 'player_name' missing for player player_1",
+        "severity": "error",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "players.player_2.player_name",
+        "message": "Mandatory field 'player_name' missing for player player_2",
+        "severity": "error",
+        "suggestion": null,
+        "category": "completeness"
+      },
+      {
+        "field": "board_cards,river_timestamp",
+        "message": "5 board cards present but river_timestamp is null",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "consistency"
+      },
+      {
+        "field": "winner",
+        "message": "Winner 'CASSELL' not found in players list: [None, None, None]",
+        "severity": "error",
+        "suggestion": null,
+        "category": "consistency"
+      },
+      {
+        "field": "is_winner",
+        "message": "Winner 'CASSELL' not flagged with is_winner=true",
+        "severity": "warning",
+        "suggestion": null,
+        "category": "consistency"
+      }
+    ],
+    "tournament_id": "test",
+    "updated_at": "2025-11-20 03:57:51.089000+00:00",
+    "validation_warnings_count": 4,
+    "board_cards": [
+      "Ah",
+      "3s",
+      "6s",
+      "5d",
+      "Qh"
+    ],
+    "validation_errors_count": 4,
+    "auto_fixes_count": 2,
+    "end_sec": 188.0,
+    "winner": "CASSELL",
+    "video_id": "test_firestore_day1_table1",
+    "start_sec": 119.0,
+    "confidence": 0.52,
+    "hand_number": 1,
+    "pot_chips": 4410,
+    "_doc_id": "test_firestore_day1_table1_h002",
+    "_subcollections": {
+      "players": [
+        {
+          "player_id": "test_firestore_day1_table1_h002_p0",
+          "is_winner": false,
+          "hole_cards": [
+            "4d",
+            "4c"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h002_p0"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h002_p1",
+          "is_winner": true,
+          "hole_cards": [
+            "As",
+            "Ad"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h002_p1"
+        },
+        {
+          "player_id": "test_firestore_day1_table1_h002_p2",
+          "is_winner": false,
+          "hole_cards": [
+            "Ac",
+            "Ks"
+          ],
+          "_doc_id": "test_firestore_day1_table1_h002_p2"
+        }
+      ],
+      "actions": [
+        {
+          "timestamp_sec": 120.0,
+          "action_type": "FOLD",
+          "action_id": "test_firestore_day1_table1_h002_a0",
+          "street": "PREFLOP",
+          "_doc_id": "test_firestore_day1_table1_h002_a0"
+        },
+        {
+          "timestamp_sec": 215.0,
+          "action_type": "CALL",
+          "action_id": "test_firestore_day1_table1_h002_a1",
+          "street": "TURN",
+          "_doc_id": "test_firestore_day1_table1_h002_a1"
+        }
+      ]
+    }
+  }
+]

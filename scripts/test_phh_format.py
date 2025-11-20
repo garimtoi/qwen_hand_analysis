@@ -12,6 +12,10 @@ from pathlib import Path
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
 
+# Load environment variables
+from dotenv import load_dotenv
+load_dotenv(Path(__file__).parent.parent / '.env')
+
 from backend.storage.firestore_writer import FirestoreWriterPHH
 
 
@@ -27,9 +31,9 @@ def test_phh_format():
     print("[1/4] Initializing FirestoreWriterPHH...")
     try:
         writer = FirestoreWriterPHH()
-        print("      ✅ FirestoreWriterPHH initialized")
+        print("      [OK] FirestoreWriterPHH initialized")
     except Exception as e:
-        print(f"      ❌ Error: {e}")
+        print(f"      [X] Error: {e}")
         return
 
     # 2. 샘플 핸드 데이터 준비
@@ -127,7 +131,7 @@ def test_phh_format():
 
     video_id = 'test_phh_video'
 
-    print("      ✅ Sample hand data prepared")
+    print("      [OK] Sample hand data prepared")
     print(f"         - Hand #1")
     print(f"         - Players: Alice, Bob")
     print(f"         - Board: {hand_dict['board_cards']}")
@@ -141,9 +145,9 @@ def test_phh_format():
             video_id=video_id,
             blind_structure=blind_structure
         )
-        print(f"      ✅ Hand saved: hands_phh/{hand_id}")
+        print(f"      [OK] Hand saved: hands_phh/{hand_id}")
     except Exception as e:
-        print(f"      ❌ Error: {e}")
+        print(f"      [X] Error: {e}")
         import traceback
         traceback.print_exc()
         return
@@ -154,7 +158,7 @@ def test_phh_format():
         phh_hand = writer.get_hand_phh(hand_id)
 
         if phh_hand:
-            print("      ✅ PHH hand retrieved successfully")
+            print("      [OK] PHH hand retrieved successfully")
             print("\n" + "=" * 60)
             print("PHH Format Fields:")
             print("=" * 60)
@@ -188,23 +192,23 @@ def test_phh_format():
                 print(f"   {key}: {value}")
 
             print("\n" + "=" * 60)
-            print("✅ PHH Format Test Completed Successfully!")
+            print("[OK] PHH Format Test Completed Successfully!")
             print("=" * 60)
 
             # PHH 표준 준수 확인
-            print("\n✅ PHH Standard Compliance Check:")
+            print("\n[OK] PHH Standard Compliance Check:")
             required_fields = ['variant', 'antes', 'blinds_or_straddles', 'starting_stacks',
                              'actions', 'players', 'finishing_stacks']
             for field in required_fields:
                 if field in phh_hand:
-                    print(f"   ✅ {field}")
+                    print(f"   [OK] {field}")
                 else:
-                    print(f"   ❌ {field} (MISSING)")
+                    print(f"   [X] {field} (MISSING)")
 
         else:
-            print("      ❌ Hand not found")
+            print("      [X] Hand not found")
     except Exception as e:
-        print(f"      ❌ Error: {e}")
+        print(f"      [X] Error: {e}")
         import traceback
         traceback.print_exc()
 

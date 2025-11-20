@@ -83,39 +83,37 @@ async def get_hands(video_id: str):
 )
 async def get_hands_from_firestore(video_id: str):
     """
-    Firestore에서 핸드 데이터 조회
+    Firestore에서 핸드 데이터 조회 (PHH v3.0)
 
-    영상 ID로 Firestore에 저장된 핸드 데이터를 조회합니다.
+    영상 ID로 Firestore에 저장된 PHH 포맷 핸드 데이터를 조회합니다.
     """
     try:
         firestore_writer = FirestoreWriter()
 
-        # Firestore에서 핸드 목록 조회
-        hands_ref = firestore_writer.db.collection('hands')
-        query = hands_ref.where('video_id', '==', video_id).order_by('hand_number')
-        hands = query.stream()
+        # PHH 포맷 핸드 목록 조회
+        hands = firestore_writer.query_hands_by_video(video_id)
 
-        hand_summaries = []
-        for hand_doc in hands:
-            hand_data = hand_doc.to_dict()
-            hand_summaries.append(
-                HandSummary(
-                    hand_id=hand_doc.id,
-                    hand_number=hand_data.get('hand_number', 0),
-                    start_sec=hand_data.get('start_sec', 0.0),
-                    end_sec=hand_data.get('end_sec', 0.0),
-                    duration_sec=hand_data.get('duration_sec', 0.0),
-                    winner=hand_data.get('winner'),
-                    pot_size_bb=hand_data.get('pot_bb'),
-                    confidence=hand_data.get('confidence', 1.0),
-                    tags=hand_data.get('tags', [])
-                )
-            )
-
-        if not hand_summaries:
+        if not hands:
             raise HTTPException(
                 status_code=404,
                 detail=f"No hands found for video: {video_id}"
+            )
+
+        hand_summaries = []
+        for hand_data in hands:
+            # PHH 포맷에서 요약 정보 추출
+            hand_summaries.append(
+                HandSummary(
+                    hand_id=hand_data.get('hand_id'),
+                    hand_number=hand_data.get('hand', 0),
+                    start_sec=hand_data.get('_start_sec', 0.0),
+                    end_sec=hand_data.get('_end_sec', 0.0),
+                    duration_sec=hand_data.get('_duration_sec', 0.0),
+                    winner=hand_data.get('_winner'),
+                    pot_size_bb=None,  # PHH doesn't store pot_bb directly
+                    confidence=hand_data.get('_confidence', 1.0),
+                    tags=hand_data.get('_tags', [])
+                )
             )
 
         return HandsListResponse(
@@ -133,103 +131,88 @@ async def get_hands_from_firestore(video_id: str):
 
 @router.get(
     "/hands/detail/{hand_id}",
-    summary="Firestore에서 핸드 상세 정보 조회",
-    description="특정 핸드의 상세 정보(플레이어, 액션 포함)를 조회합니다."
+    summary="Firestore에서 핸드 상세 정보 조회 (PHH v3.0)",
+    description="특정 핸드의 상세 정보(PHH 표준 포맷)를 조회합니다."
 )
 async def get_hand_detail(hand_id: str):
     """
-    Firestore에서 핸드 상세 정보 조회 (플레이어 + 액션 서브컬렉션 포함)
+    Firestore에서 핸드 상세 정보 조회 (PHH v3.0 flat structure)
 
     Args:
         hand_id: 핸드 ID
 
     Returns:
-        핸드 상세 정보 (플레이어, 액션 포함)
+        핸드 상세 정보 (PHH 포맷)
     """
     try:
         firestore_writer = FirestoreWriter()
 
-        # 1. 핸드 메인 데이터 조회
-        hand_ref = firestore_writer.db.collection('hands').document(hand_id)
-        hand_doc = hand_ref.get()
+        # PHH 포맷 핸드 조회
+        phh_hand = firestore_writer.get_hand_phh(hand_id)
 
-        if not hand_doc.exists:
+        if not phh_hand:
             raise HTTPException(
                 status_code=404,
                 detail=f"Hand not found: {hand_id}"
             )
 
-        hand_data = hand_doc.to_dict()
-
-        # 2. 플레이어 서브컬렉션 조회
-        players_ref = hand_ref.collection('players')
-        players_docs = players_ref.stream()
-
+        # PHH 포맷을 API 응답 형식으로 변환 (backward compatibility)
+        # Extract player info from PHH format
         players = []
-        for player_doc in players_docs:
-            player_data = player_doc.to_dict()
+        player_names = phh_hand.get('players', [])
+        starting_stacks = phh_hand.get('starting_stacks', [])
+        finishing_stacks = phh_hand.get('finishing_stacks', [])
+        seats = phh_hand.get('seats', [])
+
+        for i, player_name in enumerate(player_names):
             players.append({
-                'player_id': player_doc.id,
-                'player_name': player_data.get('player_name'),
-                'seat': player_data.get('seat'),
-                'hole_cards': player_data.get('hole_cards', []),
-                'stack_before': player_data.get('stack_before'),
-                'stack_after': player_data.get('stack_after'),
-                'position': player_data.get('position'),
-                'vpip': player_data.get('vpip'),
-                'won_amount': player_data.get('won_amount', 0)
+                'player_name': player_name,
+                'seat': seats[i] if i < len(seats) else i + 1,
+                'stack_before': starting_stacks[i] if i < len(starting_stacks) else 0,
+                'stack_after': finishing_stacks[i] if i < len(finishing_stacks) else 0,
             })
 
-        # 3. 액션 서브컬렉션 조회
-        actions_ref = hand_ref.collection('actions')
-        actions_docs = actions_ref.order_by('action_index').stream()
+        # Extract actions (PHH notation strings)
+        phh_actions = phh_hand.get('actions', [])
 
-        actions = []
-        for action_doc in actions_docs:
-            action_data = action_doc.to_dict()
-            actions.append({
-                'action_id': action_doc.id,
-                'action_index': action_data.get('action_index'),
-                'street': action_data.get('street'),
-                'player_name': action_data.get('player_name'),
-                'seat': action_data.get('seat'),
-                'action_type': action_data.get('action_type'),
-                'amount': action_data.get('amount')
-            })
+        # Parse PHH actions for display (simplified - just return notation)
+        actions = [{'notation': action} for action in phh_actions]
 
-        # 4. 완성된 핸드 데이터 반환
+        # Return combined data
         return {
             'hand_id': hand_id,
-            'video_id': hand_data.get('video_id'),
-            'hand_number': hand_data.get('hand_number'),
-            'start_sec': hand_data.get('start_sec'),
-            'end_sec': hand_data.get('end_sec'),
-            'duration_sec': hand_data.get('duration_sec'),
-            'board_cards': hand_data.get('board_cards', []),
-            'pot_bb': hand_data.get('pot_bb'),
-            'pot_chips': hand_data.get('pot_chips'),
-            'winner': hand_data.get('winner'),
-            'win_method': hand_data.get('win_method'),
-            'players_count': hand_data.get('players_count'),
-            'confidence': hand_data.get('confidence', 1.0),
-            'validation_errors_count': hand_data.get('validation_errors_count', 0),
-            'validation_warnings_count': hand_data.get('validation_warnings_count', 0),
-            'tags': hand_data.get('tags', []),
+            'video_id': phh_hand.get('_video_id'),
+            'hand_number': phh_hand.get('hand'),
+            'start_sec': phh_hand.get('_start_sec'),
+            'end_sec': phh_hand.get('_end_sec'),
+            'duration_sec': phh_hand.get('_duration_sec'),
+            'board_cards': phh_hand.get('_board_cards', []),
+            'winner': phh_hand.get('_winner'),
+            'win_method': phh_hand.get('_win_method'),
+            'players_count': len(player_names),
+            'confidence': phh_hand.get('_confidence', 1.0),
+            'validation_errors_count': phh_hand.get('_validation_errors_count', 0),
+            'validation_warnings_count': phh_hand.get('_validation_warnings_count', 0),
+            'tags': phh_hand.get('_tags', []),
+
+            # PHH Standard Fields
+            'variant': phh_hand.get('variant'),
+            'antes': phh_hand.get('antes'),
+            'blinds_or_straddles': phh_hand.get('blinds_or_straddles'),
+
+            # Extracted data
             'players': players,
-            'actions': actions,
-            'created_at': hand_data.get('created_at'),
-            'updated_at': hand_data.get('updated_at')
+            'actions': actions,  # PHH notation strings
+
+            # Metadata
+            'schema_version': phh_hand.get('_schema_version'),
+            'created_at': phh_hand.get('_created_at'),
+            'updated_at': phh_hand.get('_updated_at')
         }
 
     except HTTPException:
         raise
     except Exception as e:
-        # Check if it's an index error
-        if 'index' in str(e).lower():
-            raise HTTPException(
-                status_code=500,
-                detail=f"Firestore composite index not ready. Please wait a few minutes and try again. Error: {str(e)}"
-            )
         raise HTTPException(
             status_code=500,
             detail=f"Failed to fetch hand detail from Firestore: {str(e)}"

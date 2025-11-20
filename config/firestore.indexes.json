@@ -6,26 +6,11 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "tournament.year",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "created_at",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Filter videos by processing status",
-      "collectionGroup": "videos",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "processing.status",
+          "fieldPath": "tournament_id",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "updated_at",
+          "fieldPath": "created_at",
           "order": "DESCENDING"
         }
       ]
@@ -36,240 +21,135 @@
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "tournament.id",
+          "fieldPath": "tournament_id",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "tournament.day",
+          "fieldPath": "day",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "tournament.table_no",
+          "fieldPath": "table",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Query hands by video and hand number",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Query hands by video and hand number",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "video_id",
+          "fieldPath": "_video_id",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "hand_number",
+          "fieldPath": "hand",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Query hands by video and timeline",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Query hands by video and timeline",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "video_id",
+          "fieldPath": "_video_id",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "timeline.start_sec",
+          "fieldPath": "_start_sec",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Find hands by player with confidence sorting",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Find hands by player name with confidence",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "players.name",
+          "fieldPath": "players",
           "arrayConfig": "CONTAINS"
         },
         {
-          "fieldPath": "ai_analysis.confidence",
+          "fieldPath": "_confidence",
           "order": "DESCENDING"
         }
       ]
     },
     {
-      "__comment__": "Find hands by winner and pot size",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Find hands by winner",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "result.winner",
+          "fieldPath": "_winner",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "pot.total.bb",
-          "order": "DESCENDING"
+          "fieldPath": "hand",
+          "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Query hands by tags",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Query hands by tags",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "ai_analysis.tags",
+          "fieldPath": "_tags",
           "arrayConfig": "CONTAINS"
         },
         {
-          "fieldPath": "timeline.start_sec",
+          "fieldPath": "_start_sec",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Find showdown hands by pot size",
-      "collectionGroup": "hands",
+      "__comment__": "PHH v3.0 - Find hands by board cards",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "has_showdown",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "pot.total.bb",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Find all-in situations",
-      "collectionGroup": "hands",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "is_all_in",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "timeline.start_sec",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Query hands by pot size category",
-      "collectionGroup": "hands",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "pot_size_category",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "pot.total.bb",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Find hands with specific board cards (flop texture)",
-      "collectionGroup": "hands",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "board.flop",
+          "fieldPath": "_board_cards",
           "arrayConfig": "CONTAINS"
         },
         {
-          "fieldPath": "timeline.start_sec",
+          "fieldPath": "_start_sec",
           "order": "ASCENDING"
         }
       ]
     },
     {
-      "__comment__": "Player statistics - most active players",
-      "collectionGroup": "players",
+      "__comment__": "PHH v3.0 - Query by validation quality",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "stats.total_hands",
-          "order": "DESCENDING"
-        },
-        {
-          "fieldPath": "canonical_name",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Verified players by popularity",
-      "collectionGroup": "players",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "verified",
+          "fieldPath": "_validation_errors_count",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "popularity_score",
+          "fieldPath": "_confidence",
           "order": "DESCENDING"
         }
       ]
     },
     {
-      "__comment__": "Players by win rate",
-      "collectionGroup": "players",
+      "__comment__": "PHH v3.0 - Query by schema version",
+      "collectionGroup": "hands_phh",
       "queryScope": "COLLECTION",
       "fields": [
         {
-          "fieldPath": "stats.total_hands",
-          "mode": "ASCENDING"
-        },
-        {
-          "fieldPath": "stats.total_winnings_bb",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Query jobs by status and creation time",
-      "collectionGroup": "jobs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "status.current",
+          "fieldPath": "_schema_version",
           "order": "ASCENDING"
         },
         {
-          "fieldPath": "status.created_at",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Find jobs for a specific video",
-      "collectionGroup": "jobs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "video_id",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "status.created_at",
-          "order": "DESCENDING"
-        }
-      ]
-    },
-    {
-      "__comment__": "Active jobs by priority",
-      "collectionGroup": "jobs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "status.current",
-          "order": "ASCENDING"
-        },
-        {
-          "fieldPath": "priority",
+          "fieldPath": "_created_at",
           "order": "DESCENDING"
         }
       ]
@@ -277,9 +157,9 @@
   ],
   "fieldOverrides": [
     {
-      "__comment__": "Optimize video_id lookups across all collections",
-      "collectionGroup": "hands",
-      "fieldPath": "video_id",
+      "__comment__": "Optimize video_id lookups in PHH collection",
+      "collectionGroup": "hands_phh",
+      "fieldPath": "_video_id",
       "indexes": [
         {
           "order": "ASCENDING",
@@ -288,17 +168,13 @@
         {
           "order": "DESCENDING",
           "queryScope": "COLLECTION"
-        },
-        {
-          "arrayConfig": "CONTAINS",
-          "queryScope": "COLLECTION"
         }
       ]
     },
     {
-      "__comment__": "Optimize player name searches",
-      "collectionGroup": "hands",
-      "fieldPath": "players.name",
+      "__comment__": "Optimize player name searches in PHH format",
+      "collectionGroup": "hands_phh",
+      "fieldPath": "players",
       "indexes": [
         {
           "arrayConfig": "CONTAINS",
@@ -308,8 +184,8 @@
     },
     {
       "__comment__": "Optimize tag searches",
-      "collectionGroup": "hands",
-      "fieldPath": "ai_analysis.tags",
+      "collectionGroup": "hands_phh",
+      "fieldPath": "_tags",
       "indexes": [
         {
           "arrayConfig": "CONTAINS",
@@ -319,8 +195,8 @@
     },
     {
       "__comment__": "Optimize confidence score filtering",
-      "collectionGroup": "hands",
-      "fieldPath": "ai_analysis.confidence",
+      "collectionGroup": "hands_phh",
+      "fieldPath": "_confidence",
       "indexes": [
         {
           "order": "ASCENDING",
@@ -328,6 +204,17 @@
         },
         {
           "order": "DESCENDING",
+          "queryScope": "COLLECTION"
+        }
+      ]
+    },
+    {
+      "__comment__": "Optimize board cards searches",
+      "collectionGroup": "hands_phh",
+      "fieldPath": "_board_cards",
+      "indexes": [
+        {
+          "arrayConfig": "CONTAINS",
           "queryScope": "COLLECTION"
         }
       ]

@@ -1,0 +1,35 @@
+[
+  {
+    "created_at": "2025-11-20 03:57:50.916000+00:00",
+    "updated_at": "2025-11-20 03:57:50.916000+00:00",
+    "blind_structure": {
+      "ante": 0,
+      "small_blind": 50,
+      "big_blind": 100
+    },
+    "day": 1,
+    "tournament_id": "test_firestore",
+    "gcs_uri": "gs://wsop-archive-raw/Archive-MAM_Sample.mp4",
+    "video_id": "test_firestore_day1_table1",
+    "analysis_info": {
+      "hands_detected": 2,
+      "gemini_model": "gemini-1.5-flash",
+      "total_errors": 6,
+      "total_fixes": 2,
+      "total_warnings": 7,
+      "analyzed_at": "2025-11-20T03:57:50Z",
+      "average_confidence": 0.63
+    },
+    "stats": {
+      "total_hands": 2,
+      "total_actions": 0,
+      "total_players": 4
+    },
+    "video_info": {
+      "analyzed_at": "2025-11-20T03:57:50Z",
+      "duration_sec": 0
+    },
+    "table": 1,
+    "_doc_id": "test_firestore_day1_table1"
+  }
+]

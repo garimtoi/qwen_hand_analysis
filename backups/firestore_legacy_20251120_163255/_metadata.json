@@ -1,0 +1,14 @@
+{
+  "backup_timestamp": "20251120_163255",
+  "project_id": "gg-poker-prod",
+  "collections": [
+    "videos",
+    "hands",
+    "players",
+    "actions"
+  ],
+  "total_documents": 7,
+  "backup_dir": "backups\\firestore_legacy_20251120_163255",
+  "schema_version": "v2.0 (legacy)",
+  "next_schema_version": "v3.0-phh (PokerKit PHH standard)"
+}
