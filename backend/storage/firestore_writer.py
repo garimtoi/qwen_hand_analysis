@@ -14,6 +14,241 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from backend.models.schemas import Hand, Player, PlayerAction
 
 
+class FirestoreWriterPHH:
+    """
+    PokerKit PHH (Poker Hand History) 표준 호환 Firestore 저장 서비스
+
+    PHH Standard: https://github.com/uoftcprg/phh-std
+    Implementation: PokerKit library (https://github.com/uoftcprg/pokerkit)
+    """
+
+    def __init__(self, project_id: Optional[str] = None):
+        """
+        Args:
+            project_id: GCP 프로젝트 ID (None이면 환경변수에서 읽음)
+        """
+        self.project_id = project_id or os.getenv("GCP_PROJECT_ID")
+        if not self.project_id:
+            raise ValueError("GCP_PROJECT_ID not set")
+
+        self.db = firestore.Client(project=self.project_id)
+        print(f"[OK] FirestoreWriterPHH initialized (project: {self.project_id})")
+
+    def save_hand_phh(
+        self,
+        hand_dict: Dict[str, Any],
+        video_id: str,
+        blind_structure: Dict[str, int]
+    ) -> str:
+        """
+        PHH (Poker Hand History) 표준 포맷으로 핸드 저장
+
+        PHH Format Fields:
+        - State Construction: variant, antes, blinds_or_straddles, starting_stacks
+        - Progression: actions (PHH notation)
+        - Miscellaneous: players, finishing_stacks
+
+        Args:
+            hand_dict: 핸드 딕셔너리 (Gemini 응답)
+            video_id: 영상 ID
+            blind_structure: 블라인드 구조 (small_blind, big_blind, ante)
+
+        Returns:
+            hand_id: 저장된 핸드 ID
+        """
+        hand_id = hand_dict.get('hand_id')
+        if not hand_id:
+            raise ValueError("hand_id is required in hand_dict")
+
+        # Players 추출
+        players = hand_dict.get('players', [])
+        players_count = len(players)
+
+        if players_count == 0:
+            raise ValueError("No players found in hand_dict")
+
+        # PHH Standard Fields
+        phh_data = {
+            # Hand identification
+            'hand_id': hand_id,
+            'video_id': video_id,
+            'hand': hand_dict.get('hand_number'),
+
+            # State Construction (PHH 표준)
+            'variant': 'NT',  # No-limit Texas Hold'em
+            'antes': [blind_structure.get('ante', 0)] * players_count,
+            'blinds_or_straddles': [
+                blind_structure['small_blind'],
+                blind_structure['big_blind']
+            ] + [0] * (players_count - 2),
+            'starting_stacks': [p.get('stack_before', 0) for p in players],
+
+            # Progression (PHH notation)
+            'actions': self._convert_to_phh_actions(hand_dict),
+
+            # Miscellaneous (PHH 표준)
+            'players': [p.get('player_name') for p in players],
+            'finishing_stacks': [p.get('stack_after', 0) for p in players],
+
+            # Custom fields (prefix with _)
+            '_start_sec': hand_dict.get('start_sec'),
+            '_end_sec': hand_dict.get('end_sec'),
+            '_duration_sec': hand_dict.get('duration_sec'),
+            '_board_cards': hand_dict.get('board_cards', []),
+            '_winner': hand_dict.get('winner'),
+            '_win_method': hand_dict.get('win_method'),
+            '_confidence': hand_dict.get('confidence', 1.0),
+            '_schema_version': 'v3.0-phh',
+            '_created_at': firestore.SERVER_TIMESTAMP,
+            '_updated_at': firestore.SERVER_TIMESTAMP
+        }
+
+        # None 값 제거
+        phh_data = {k: v for k, v in phh_data.items() if v is not None}
+
+        # Firestore에 저장
+        doc_ref = self.db.collection('hands_phh').document(hand_id)
+        doc_ref.set(phh_data)
+
+        print(f"[OK] PHH hand saved: hands_phh/{hand_id}")
+        return hand_id
+
+    def _convert_to_phh_actions(self, hand_dict: Dict[str, Any]) -> List[str]:
+        """
+        딕셔너리 액션을 PHH notation으로 변환
+
+        PHH Action Notation:
+        - d dh p1 AsKh: Deal hole cards to player 1 (As=ace of spades, Kh=king of hearts)
+        - p1 cbr 300: Player 1 check/bet/raise 300
+        - p2 cc: Player 2 call/check
+        - p1 f: Player 1 fold
+        - d db AcKd2h: Deal board cards (flop/turn/river)
+
+        Args:
+            hand_dict: 핸드 딕셔너리
+
+        Returns:
+            PHH notation 액션 리스트
+        """
+        actions = []
+
+        # 1. Deal hole cards (preflop)
+        players = hand_dict.get('players', [])
+        for i, player in enumerate(players):
+            hole_cards = player.get('hole_cards')
+            if hole_cards and len(hole_cards) >= 2:
+                # Convert ['As', 'Kh'] to 'AsKh'
+                cards_str = ''.join(hole_cards[:2])
+                actions.append(f"d dh p{i+1} {cards_str}")
+
+        # 2. Player actions (순서대로)
+        all_actions = []
+        for player in players:
+            player_actions = player.get('actions', [])
+            for action in player_actions:
+                all_actions.append({
+                    'player_name': player.get('player_name'),
+                    'timestamp': action.get('timestamp_sec', 0),
+                    'street': action.get('street'),
+                    'action_type': action.get('action_type'),
+                    'amount': action.get('amount')
+                })
+
+        # 타임스탬프 순 정렬
+        all_actions.sort(key=lambda x: x['timestamp'])
+
+        current_street = None
+        for action in all_actions:
+            # Street 변경 시 보드 카드 추가
+            if action['street'] != current_street:
+                current_street = action['street']
+                board_cards = self._get_board_cards_for_street(hand_dict, current_street)
+                if board_cards:
+                    cards_str = ''.join(board_cards)
+                    actions.append(f"d db {cards_str}")
+
+            # 플레이어 인덱스 찾기
+            player_idx = next((i for i, p in enumerate(players) if p.get('player_name') == action['player_name']), 0)
+
+            # PHH notation 변환
+            notation = self._action_to_phh_notation(player_idx + 1, action)
+            if notation:
+                actions.append(notation)
+
+        return actions
+
+    def _get_board_cards_for_street(self, hand_dict: Dict[str, Any], street: str) -> List[str]:
+        """
+        특정 street의 보드 카드 추출
+
+        Args:
+            hand_dict: 핸드 딕셔너리
+            street: 'FLOP', 'TURN', 'RIVER'
+
+        Returns:
+            보드 카드 리스트 (예: ['Ac', 'Kd', '2h'])
+        """
+        board_cards = hand_dict.get('board_cards', [])
+
+        if street == 'FLOP' and len(board_cards) >= 3:
+            return board_cards[:3]
+        elif street == 'TURN' and len(board_cards) >= 4:
+            return board_cards[3:4]
+        elif street == 'RIVER' and len(board_cards) >= 5:
+            return board_cards[4:5]
+
+        return []
+
+    def _action_to_phh_notation(self, player_num: int, action: Dict[str, Any]) -> Optional[str]:
+        """
+        액션 딕셔너리를 PHH notation으로 변환
+
+        PHH Notation:
+        - cbr: check/bet/raise (amount optional)
+        - cc: call/check
+        - f: fold
+
+        Args:
+            player_num: 플레이어 번호 (1-based)
+            action: 액션 딕셔너리
+
+        Returns:
+            PHH notation 문자열 (예: 'p1 cbr 300')
+        """
+        action_type = action.get('action_type', '').upper()
+        amount = action.get('amount')
+
+        # Action type 매핑
+        if action_type in ['BET', 'RAISE', 'ALL_IN']:
+            if amount:
+                return f"p{player_num} cbr {int(amount)}"
+            else:
+                return f"p{player_num} cbr"
+        elif action_type in ['CALL', 'CHECK']:
+            return f"p{player_num} cc"
+        elif action_type == 'FOLD':
+            return f"p{player_num} f"
+
+        return None
+
+    def get_hand_phh(self, hand_id: str) -> Optional[Dict[str, Any]]:
+        """
+        PHH 포맷 핸드 조회
+
+        Args:
+            hand_id: 핸드 ID
+
+        Returns:
+            PHH 포맷 핸드 데이터 (없으면 None)
+        """
+        doc_ref = self.db.collection('hands_phh').document(hand_id)
+        doc = doc_ref.get()
+
+        if doc.exists:
+            return doc.to_dict()
+        return None
+
+
 class FirestoreWriter:
     """Firestore 저장 서비스"""
 

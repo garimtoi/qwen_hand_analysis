@@ -2,10 +2,12 @@
 핸드 데이터 조회 API 엔드포인트
 """
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import PlainTextResponse
 from backend.api.schemas import HandsListResponse, HandSummary, ErrorResponse
 from backend.api.services.job_service import get_job_service
-from backend.storage.firestore_writer import FirestoreWriter
+from backend.storage.firestore_writer import FirestoreWriter, FirestoreWriterPHH
+from typing import Optional
 
 
 router = APIRouter()
@@ -232,3 +234,115 @@ async def get_hand_detail(hand_id: str):
             status_code=500,
             detail=f"Failed to fetch hand detail from Firestore: {str(e)}"
         )
+
+
+@router.get(
+    "/hands/phh/{hand_id}",
+    response_class=PlainTextResponse,
+    responses={
+        404: {"model": ErrorResponse},
+        200: {
+            "content": {"text/plain": {}},
+            "description": "PHH format hand data (TOML-like format)"
+        }
+    },
+    summary="PHH 포맷 핸드 조회",
+    description="PokerKit PHH 표준 포맷으로 핸드 데이터를 조회합니다 (TOML 형식)"
+)
+async def get_hand_phh(
+    hand_id: str,
+    format: Optional[str] = Query("toml", description="Output format: toml or json")
+):
+    """
+    PHH (Poker Hand History) 표준 포맷으로 핸드 조회
+
+    PokerKit PHH 표준: https://github.com/uoftcprg/phh-std
+    """
+    try:
+        # FirestoreWriterPHH 초기화
+        writer_phh = FirestoreWriterPHH()
+
+        # PHH 핸드 조회
+        phh_hand = writer_phh.get_hand_phh(hand_id)
+
+        if not phh_hand:
+            raise HTTPException(
+                status_code=404,
+                detail=f"PHH hand not found: {hand_id}"
+            )
+
+        # TOML 포맷으로 변환
+        if format == "toml":
+            toml_output = _convert_to_toml(phh_hand)
+            return PlainTextResponse(content=toml_output, media_type="text/plain")
+        else:
+            # JSON 포맷 (기본 dict 반환)
+            return phh_hand
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch PHH hand: {str(e)}"
+        )
+
+
+def _convert_to_toml(phh_hand: dict) -> str:
+    """
+    PHH 딕셔너리를 TOML 포맷 문자열로 변환
+
+    Args:
+        phh_hand: PHH 포맷 핸드 데이터
+
+    Returns:
+        TOML 포맷 문자열
+    """
+    lines = []
+
+    # Hand identification
+    lines.append(f"# Hand #{phh_hand.get('hand')}")
+    lines.append(f"hand = {phh_hand.get('hand')}")
+    lines.append(f'video_id = "{phh_hand.get("video_id")}"')
+    lines.append(f'hand_id = "{phh_hand.get("hand_id")}"')
+    lines.append("")
+
+    # State Construction
+    lines.append("# State Construction")
+    lines.append(f'variant = "{phh_hand.get("variant")}"')
+    lines.append(f"antes = {phh_hand.get('antes')}")
+    lines.append(f"blinds_or_straddles = {phh_hand.get('blinds_or_straddles')}")
+    lines.append(f"starting_stacks = {phh_hand.get('starting_stacks')}")
+    lines.append("")
+
+    # Progression
+    lines.append("# Progression")
+    actions = phh_hand.get('actions', [])
+    lines.append("actions = [")
+    for action in actions:
+        lines.append(f'  "{action}",')
+    lines.append("]")
+    lines.append("")
+
+    # Miscellaneous
+    lines.append("# Miscellaneous")
+    players = phh_hand.get('players', [])
+    lines.append("players = [")
+    for player in players:
+        lines.append(f'  "{player}",')
+    lines.append("]")
+    lines.append(f"finishing_stacks = {phh_hand.get('finishing_stacks')}")
+    lines.append("")
+
+    # Custom fields (optional)
+    lines.append("# Custom fields (project-specific)")
+    for key, value in phh_hand.items():
+        if key.startswith('_') and key not in ['_created_at', '_updated_at']:
+            if isinstance(value, str):
+                lines.append(f'{key} = "{value}"')
+            elif isinstance(value, list):
+                lines.append(f'{key} = {value}')
+            else:
+                lines.append(f'{key} = {value}')
+
+    return "\n".join(lines)
