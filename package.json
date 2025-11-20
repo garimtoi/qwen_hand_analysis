@@ -1,0 +1,22 @@
+{
+  "name": "qwen-hand-analysis-e2e-tests",
+  "version": "0.2.0",
+  "description": "E2E tests for Poker Video Analysis API",
+  "type": "module",
+  "scripts": {
+    "test:e2e": "playwright test",
+    "test:e2e:ui": "playwright test --ui",
+    "test:e2e:headed": "playwright test --headed",
+    "test:e2e:debug": "playwright test --debug",
+    "test:report": "playwright show-report",
+    "test:install": "playwright install"
+  },
+  "keywords": ["playwright", "e2e", "api-testing", "poker", "video-analysis"],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "^1.48.0",
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3"
+  }
+}

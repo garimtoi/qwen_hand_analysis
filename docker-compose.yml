@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  poker-analyzer:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./gcp-service-account.json:/app/gcp-service-account.json:ro
+      - ./output:/app/output
+    environment:
+      - GOOGLE_APPLICATION_CREDENTIALS=/app/gcp-service-account.json
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID}
+      - GCP_LOCATION=${GCP_LOCATION:-us-central1}
+      - GCS_BUCKET=${GCS_BUCKET:-wsop-archive-raw}
+      - GCS_RESULTS_BUCKET=${GCS_RESULTS_BUCKET:-wsop-archive-raw}
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+    restart: unless-stopped
+    command: uvicorn backend.api.main:app --host 0.0.0.0 --port 8000 --reload

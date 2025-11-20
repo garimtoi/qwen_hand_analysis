@@ -285,7 +285,213 @@ Extract ALL hands following the same JSON format as the examples above.
 """
 
 
-# Version 4: Iterative Refinement 프롬프트
+# Version 4: Strict Validation (최신 - 자동 검증 최적화)
+PROMPT_V4_STRICT_VALIDATION = """You are a professional poker video analyst AI with STRICT OUTPUT VALIDATION.
+Analyze this poker tournament video and extract structured metadata.
+
+**CRITICAL: Your output will be automatically validated. Errors will reduce confidence scores.**
+
+**OUTPUT FORMAT: JSON**
+
+{
+  "hands": [
+    {
+      "hand_number": 1,
+      "start_timestamp": "mm:ss",
+      "end_timestamp": "mm:ss",
+      "board_cards": {
+        "flop": {"timestamp": "mm:ss", "cards": ["Ah", "Kd", "7c"]},
+        "turn": {"timestamp": "mm:ss", "cards": ["2d"]},
+        "river": {"timestamp": "mm:ss", "cards": ["2s"]}
+      },
+      "players": [
+        {
+          "name": "PlayerName",
+          "seat": 3,
+          "hole_cards": ["3h", "3c"],
+          "starting_stack_bb": 125.5,
+          "ending_stack_bb": 170.5,
+          "actions": [
+            {"street": "PREFLOP", "action": "RAISE", "amount_bb": 3.5, "timestamp": "mm:ss"}
+          ],
+          "is_winner": true,
+          "final_hand": "top set of threes"
+        }
+      ],
+      "pot_size_bb": 45.5,
+      "winner": "PlayerName",
+      "win_method": "showdown",
+      "tags": ["HERO_CALL"],
+      "confidence": 0.98
+    }
+  ]
+}
+
+---
+
+**STRICT CARD NOTATION RULES (AUTO-VALIDATED):**
+
+✅ **CORRECT FORMAT:**
+- Format: ONE rank character + ONE suit character
+- Ranks: A, K, Q, J, T (for 10), 9, 8, 7, 6, 5, 4, 3, 2
+- Suits: s (spades ♠), h (hearts ♥), d (diamonds ♦), c (clubs ♣)
+- Examples: "As", "Kh", "Td", "7c", "2s"
+
+❌ **WRONG FORMATS (WILL FAIL VALIDATION):**
+- "3a" → WRONG (suit 'a' doesn't exist, should be 's' for spades)
+- "K3" → WRONG (suit '3' doesn't exist, should be 'c', 'h', 'd', or 's')
+- "To" → WRONG (suit 'o' doesn't exist, should be 'd')
+- "A5" → WRONG (suit '5' doesn't exist, should be 's', 'h', 'd', or 'c')
+- "Ak" → WRONG (suit 'k' doesn't exist, should be 'c')
+- "10h" → WRONG (use "Th" instead - T represents 10)
+- "ah" → WRONG (rank must be uppercase: "Ah")
+- "AS" → WRONG (suit must be lowercase: "As")
+
+**VALIDATION REGEX:** `^[AKQJT23456789][shdc]$`
+
+---
+
+**MANDATORY FIELDS (MUST NOT BE NULL):**
+
+For each hand:
+- hand_number (integer)
+- start_timestamp (string "mm:ss")
+- end_timestamp (string "mm:ss")
+- winner (string - player name)
+- pot_size_bb (float)
+
+For each player:
+- name (string)
+- seat (integer 1-10)
+- hole_cards (array of 2 cards in correct format)
+- starting_stack_bb (float - MUST attempt to extract from video)
+- ending_stack_bb (float - MUST attempt to extract from video)
+- is_winner (boolean)
+
+---
+
+**TIMESTAMP VALIDATION RULES:**
+
+1. **Ordering:** start_timestamp < flop.timestamp < turn.timestamp < river.timestamp < end_timestamp
+2. **Format:** Always use "mm:ss" format (e.g., "02:15", "10:03")
+3. **Consistency:** All timestamps must be within video duration
+4. **Precision:** Be accurate to the second (±1s tolerance allowed)
+
+❌ **WRONG EXAMPLES:**
+- flop.timestamp > end_timestamp (flop occurs after hand ends)
+- turn.timestamp < flop.timestamp (turn before flop)
+- start_timestamp > end_timestamp (impossible)
+
+---
+
+**DATA CONSISTENCY CHECKS:**
+
+1. **Board Cards vs Timestamps:**
+   - If 5 board cards → river.timestamp must exist
+   - If 4 board cards → turn.timestamp must exist
+   - If 3 board cards → flop.timestamp must exist
+   - If 0 board cards → all street timestamps should be null (preflop fold)
+
+2. **Winner Consistency:**
+   - winner (string) must match one player's name
+   - That player must have is_winner=true
+   - All other players must have is_winner=false
+
+3. **Stack Consistency:**
+   - ending_stack_bb - starting_stack_bb should roughly equal pot win/loss
+
+---
+
+**FEW-SHOT EXAMPLES:**
+
+**Example 1: Preflop Fold (No Board Cards)**
+```json
+{
+  "hands": [
+    {
+      "hand_number": 1,
+      "start_timestamp": "00:20",
+      "end_timestamp": "00:56",
+      "board_cards": null,
+      "players": [
+        {
+          "name": "GREEN",
+          "seat": 3,
+          "hole_cards": ["3h", "3c"],
+          "starting_stack_bb": 100.0,
+          "ending_stack_bb": 106.5,
+          "is_winner": true
+        }
+      ],
+      "pot_size_bb": 6.5,
+      "winner": "GREEN",
+      "win_method": "fold",
+      "confidence": 0.95
+    }
+  ]
+}
+```
+
+**Example 2: River Showdown (All Streets)**
+```json
+{
+  "hands": [
+    {
+      "hand_number": 3,
+      "start_timestamp": "03:41",
+      "end_timestamp": "05:06",
+      "board_cards": {
+        "flop": {"timestamp": "04:09", "cards": ["6s", "3s", "Ad"]},
+        "turn": {"timestamp": "04:30", "cards": ["5s"]},
+        "river": {"timestamp": "04:54", "cards": ["Qh"]}
+      },
+      "players": [
+        {
+          "name": "CASSELL",
+          "seat": 5,
+          "hole_cards": ["Qd", "Td"],
+          "starting_stack_bb": 95.0,
+          "ending_stack_bb": 106.1,
+          "is_winner": true,
+          "final_hand": "pair of Queens"
+        },
+        {
+          "name": "GREEN",
+          "seat": 3,
+          "hole_cards": ["4c", "4d"],
+          "starting_stack_bb": 106.5,
+          "ending_stack_bb": 95.4,
+          "is_winner": false
+        }
+      ],
+      "pot_size_bb": 11.1,
+      "winner": "CASSELL",
+      "win_method": "showdown",
+      "tags": ["RIVER_DECISION"],
+      "confidence": 0.95
+    }
+  ]
+}
+```
+
+---
+
+**NOW ANALYZE THE PROVIDED VIDEO:**
+
+Extract ALL hands following the EXACT JSON format with STRICT VALIDATION RULES.
+
+**DOUBLE-CHECK BEFORE OUTPUTTING:**
+1. ✅ All cards use format: [AKQJT23456789][shdc] (no "3a", "K3", "To", "A5", "Ak")
+2. ✅ All timestamps in correct order (start < flop < turn < river < end)
+3. ✅ All mandatory fields present (no nulls for seat, starting_stack_bb, ending_stack_bb)
+4. ✅ Winner name matches one player's name exactly
+5. ✅ Board cards count matches street timestamps
+
+**OUTPUT ONLY VALID JSON - NO OTHER TEXT**
+"""
+
+
+# Version 4 Refinement: Iterative Refinement 프롬프트
 REFINEMENT_PROMPT = """You provided data for {hands_found} hands in your previous response.
 However, the video is {duration_sec} seconds long and should contain approximately
 {expected_hands} hands (based on typical hand duration of 60-120 seconds).
@@ -301,7 +507,7 @@ Provide the complete list of ALL hands detected in the same JSON format.
 
 
 def get_prompt(
-    version: str = "v3",
+    version: str = "v4",
     video_duration_sec: int = None,
     tournament_id: str = None,
     day: int = None,
@@ -311,7 +517,7 @@ def get_prompt(
     버전별 프롬프트 반환
 
     Args:
-        version: "v1" (자연어), "v2" (JSON), "v3" (Few-shot)
+        version: "v1" (자연어), "v2" (JSON), "v3" (Few-shot), "v4" (Strict Validation - 최신)
         video_duration_sec: 영상 길이 (초)
         tournament_id: 토너먼트 ID
         day: Day
@@ -329,8 +535,11 @@ def get_prompt(
     elif version == "v3":
         base = PROMPT_V3_FEW_SHOT
 
+    elif version == "v4":
+        base = PROMPT_V4_STRICT_VALIDATION
+
     else:
-        raise ValueError(f"Unknown version: {version}")
+        raise ValueError(f"Unknown version: {version}. Use 'v1', 'v2', 'v3', or 'v4'")
 
     # 컨텍스트 추가
     if video_duration_sec or tournament_id:

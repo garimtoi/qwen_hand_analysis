@@ -335,5 +335,187 @@ interface AnalysisBatch {
 
 ---
 
+## 12. 발견된 이슈 및 해결 (Issues & Resolutions)
+
+### Issue #1: FastAPI 라우터 순서 충돌 (2025-01-20)
+
+**문제**:
+- 웹 UI에서 `/api/videos/completed` 엔드포인트 호출 시 404 에러 발생
+- FastAPI가 `/api/videos/{video_id}` 엔드포인트로 잘못 매칭
+- `video_id="completed"`로 인식되어 "Video not found: completed" 에러 반환
+
+**원인**:
+- FastAPI는 라우터를 **선언 순서대로** 매칭
+- 파라미터 경로(`/videos/{video_id}`)가 구체적 경로(`/videos/completed`)보다 먼저 선언됨
+- 결과적으로 구체적 경로에 절대 도달하지 못함
+
+**해결 방안**:
+```python
+# ❌ 잘못된 순서
+@router.get("/videos/{video_id}")      # 먼저 매칭
+@router.get("/videos/completed")        # 절대 도달 안 됨
+
+# ✅ 올바른 순서
+@router.get("/videos/completed")        # 먼저 매칭 (구체적)
+@router.get("/videos/{video_id}")       # 나중 매칭 (일반적)
+```
+
+**영향 범위**:
+- `backend/api/routes/videos.py`: 라우터 선언 순서 재정렬 필요
+- 관련 엔드포인트:
+  - `/api/videos/completed`
+  - `/api/videos/gcs/{filename:path}`
+  - `/api/videos/{video_id}`
+
+**우선순위**: High (웹 UI 기능 차단)
+**상태**: ✅ 수정 완료
+
+**근본 원인 분석**:
+FastAPI는 **선언 순서대로** 라우터를 매칭하므로, 파라미터 경로(`/videos/{video_id}`)가 구체적 경로(`/videos/gcs`)보다 먼저 선언되면 모든 `/videos/*` 요청이 파라미터 경로로 매칭됩니다.
+
+**추가 문제 발견** (2025-01-20):
+- 포트 8000에 여러 서버 프로세스가 동시 실행되어 라우팅 혼란 발생
+- 개발 환경에서 서버 재시작 시 이전 프로세스 미종료 문제
+
+**적용된 해결책**:
+1. **라우터 순서 재정렬** (영구 수정):
+   ```python
+   # 올바른 순서 (구체적 → 일반적)
+   @router.get("/videos")                    # 1
+   @router.get("/videos/completed")          # 2
+   @router.get("/videos/gcs")                # 3 ⭐ 추가
+   @router.get("/videos/gcs/{filename}")     # 4
+   @router.get("/videos/{video_id}")         # 5 (마지막)
+   ```
+
+2. **포트 변경** (8000 → 7000):
+   - 포트 충돌 방지
+   - 이전 프로세스와 명확히 분리
+
+3. **서버 관리 프로세스 개선**:
+   - 서버 시작 전 기존 Python 프로세스 확인
+   - 개발 시 `taskkill /F /IM python.exe` 사용
+
+**예방 조치**:
+- FastAPI 라우터 작성 시 **구체적 경로를 항상 파라미터 경로보다 먼저 선언**
+- 개발 가이드에 라우터 순서 규칙 명시
+- 코드 리뷰 시 라우터 순서 검증
+
+---
+
+## 13. 최적 솔루션 제안 (Best Practices)
+
+### FastAPI 라우터 설계 원칙
+
+#### 원칙 1: 구체성 우선 (Specificity First)
+라우터는 **구체적인 것부터 일반적인 것 순서**로 선언:
+
+```python
+# ✅ 올바른 순서
+@router.get("/users/me")           # 가장 구체적
+@router.get("/users/admin")
+@router.get("/users/{user_id}")    # 가장 일반적
+
+# ❌ 잘못된 순서
+@router.get("/users/{user_id}")    # 먼저 매칭 → /users/me도 여기로!
+@router.get("/users/me")           # 절대 도달 안 됨
+```
+
+#### 원칙 2: 경로 복잡도 순서
+동일 레벨이면 복잡한 경로를 먼저:
+
+```python
+# ✅ 올바른 순서
+@router.get("/videos/completed/status/{uri}")  # 3단계 + 파라미터
+@router.get("/videos/gcs/{filename}")          # 2단계 + 파라미터
+@router.get("/videos/{video_id}")              # 1단계 + 파라미터
+```
+
+#### 원칙 3: HTTP 메서드 분리
+같은 경로라도 HTTP 메서드별로 명확히 구분:
+
+```python
+@router.get("/videos/completed")     # GET
+@router.post("/videos/completed")    # POST (다른 핸들러)
+@router.delete("/videos/completed")  # DELETE (다른 핸들러)
+```
+
+### 개발 환경 관리 Best Practices
+
+#### 서버 시작 전 체크리스트
+```bash
+# 1. 기존 프로세스 확인
+netstat -ano | findstr ":7000"
+
+# 2. 필요 시 종료
+taskkill /F /IM python.exe
+
+# 3. Python 캐시 정리 (코드 변경 후)
+find backend -name "__pycache__" -type d -exec rm -rf {} +
+
+# 4. 서버 시작
+python scripts/start_api_server.py
+```
+
+#### 포트 관리 전략
+- **개발**: 7000 (로컬 테스트)
+- **테스트**: 7001 (자동화 테스트)
+- **프로덕션**: 80/443 (HTTPS)
+
+### 코드 리뷰 체크리스트
+
+라우터 추가/수정 시 확인 사항:
+- [ ] 구체적 경로가 파라미터 경로보다 먼저 선언되었는가?
+- [ ] 같은 prefix를 가진 라우터들이 복잡도 순으로 정렬되었는가?
+- [ ] 중복된 경로 패턴이 없는가?
+- [ ] 테스트 코드에서 모든 엔드포인트를 커버하는가?
+
+### 테스트 전략
+
+#### 라우터 매칭 테스트
+```python
+# backend/tests/test_router_order.py
+def test_specific_routes_match_correctly():
+    """구체적 경로가 올바르게 매칭되는지 테스트"""
+    response = client.get("/api/videos/gcs")
+    assert response.status_code == 200
+    assert "bucket" in response.json()
+
+    response = client.get("/api/videos/completed")
+    assert response.status_code == 200
+    assert "completed_videos" in response.json()
+
+def test_parameterized_routes_match():
+    """파라미터 경로가 올바르게 매칭되는지 테스트"""
+    response = client.get("/api/videos/test_id")
+    assert response.status_code in [200, 404]  # video_id로 매칭
+```
+
+### 문서화 요구사항
+
+`backend/api/routes/videos.py` 파일 상단에 주석 추가:
+```python
+"""
+GCS 영상 관리 API 엔드포인트
+
+⚠️ 라우터 순서 중요!
+구체적 경로를 파라미터 경로보다 먼저 선언:
+1. /videos
+2. /videos/completed
+3. /videos/gcs
+4. /videos/gcs/{filename}
+5. /videos/{video_id} ← 마지막!
+"""
+```
+
+### 예상 효과
+
+- ✅ 라우터 충돌 문제 100% 방지
+- ✅ 개발 환경 안정성 향상
+- ✅ 신규 개발자 온보딩 시간 단축 (명확한 규칙)
+- ✅ 코드 리뷰 효율성 증가
+
+---
+
 **승인자**: _________
 **승인일**: _________

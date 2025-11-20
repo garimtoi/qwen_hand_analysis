@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY:-poker-analyzer}:latest
+    container_name: poker-video-analyzer-backend-prod
+    ports:
+      - "8000:8000"
+    environment:
+      # Gemini API (required)
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+
+      # GCP Configuration
+      - GCP_PROJECT_ID=${GCP_PROJECT_ID}
+      - GCP_LOCATION=${GCP_LOCATION:-us-central1}
+      - GCS_BUCKET=${GCS_BUCKET}
+
+      # Firestore Configuration (enabled in production)
+      - ENABLE_FIRESTORE=${ENABLE_FIRESTORE:-true}
+      - FIRESTORE_PRIORITY=${FIRESTORE_PRIORITY:-true}
+      - FIREBASE_CREDENTIALS_PATH=/app/firebase-credentials.json
+
+      # Application Configuration
+      - APP_ENV=production
+      - DEBUG=false
+
+      # Video Processing
+      - MAX_VIDEO_SIZE_MB=500
+      - DEFAULT_VIDEO_FPS=2
+      - MAX_VIDEO_DURATION_SECONDS=600
+
+      # Analysis Settings
+      - MONTE_CARLO_ITERATIONS=10000
+      - CARD_RECOGNITION_CONFIDENCE_THRESHOLD=0.8
+    volumes:
+      - output:/app/output
+      - uploads:/app/uploads
+      - ${FIREBASE_CREDENTIALS_PATH}:/app/firebase-credentials.json:ro
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+        reservations:
+          cpus: '1'
+          memory: 2G
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    networks:
+      - poker-analyzer-network
+
+  # Nginx Reverse Proxy
+  nginx:
+    image: nginx:alpine
+    container_name: poker-analyzer-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+      - nginx-cache:/var/cache/nginx
+    depends_on:
+      - backend
+    restart: always
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - poker-analyzer-network
+
+networks:
+  poker-analyzer-network:
+    driver: bridge
+
+volumes:
+  output:
+    driver: local
+  uploads:
+    driver: local
+  nginx-cache:
+    driver: local

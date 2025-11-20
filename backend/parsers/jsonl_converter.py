@@ -30,60 +30,124 @@ def hands_to_jsonl(hands: List[Hand], video_id: str) -> dict:
     actions_data = []
 
     for hand in hands:
-        hand_id = f"{video_id}_h{hand.hand_number:03d}"
+        # dict 또는 Hand 객체 모두 지원
+        if isinstance(hand, dict):
+            hand_number = hand.get("hand_number", 0)
+            hand_id = hand.get("hand_id") or f"{video_id}_h{hand_number:03d}"
+        else:
+            hand_number = hand.hand_number
+            hand_id = f"{video_id}_h{hand_number:03d}"
 
         # hands.jsonl
-        hand_flat = HandFlat(
-            hand_id=hand_id,
-            hand_number=hand.hand_number,
-            video_id=video_id,
-            start_sec=hand.start_sec,
-            end_sec=hand.end_sec,
-            duration_sec=hand.duration_sec or (hand.end_sec - hand.start_sec),
-            board_cards=hand.board_cards,
-            flop_timestamp=hand.flop.timestamp_sec if hand.flop else None,
-            turn_timestamp=hand.turn.timestamp_sec if hand.turn else None,
-            river_timestamp=hand.river.timestamp_sec if hand.river else None,
-            pot_size_bb=hand.pot_size_bb,
-            players_count=len(hand.players),
-            winner=hand.winner,
-            win_method=hand.win_method.value if hand.win_method else None,
-            tags=hand.tags,
-            confidence=hand.confidence
-        )
+        if isinstance(hand, dict):
+            # dict인 경우 직접 접근
+            players_list = hand.get("players", [])
+            hand_flat = HandFlat(
+                hand_id=hand_id,
+                hand_number=hand.get("hand_number", 0),
+                video_id=video_id,
+                start_sec=hand.get("start_sec", 0),
+                end_sec=hand.get("end_sec", 0),
+                duration_sec=hand.get("duration_sec") or (hand.get("end_sec", 0) - hand.get("start_sec", 0)),
+                board_cards=hand.get("board_cards", []),
+                flop_timestamp=hand.get("flop", {}).get("timestamp_sec") if hand.get("flop") else None,
+                turn_timestamp=hand.get("turn", {}).get("timestamp_sec") if hand.get("turn") else None,
+                river_timestamp=hand.get("river", {}).get("timestamp_sec") if hand.get("river") else None,
+                pot_size_bb=hand.get("pot_size_bb"),
+                players_count=len(players_list),
+                winner=hand.get("winner"),
+                win_method=hand.get("win_method"),
+                tags=hand.get("tags", []),
+                confidence=hand.get("confidence")
+            )
+        else:
+            # Hand 객체인 경우
+            players_list = hand.players
+            hand_flat = HandFlat(
+                hand_id=hand_id,
+                hand_number=hand.hand_number,
+                video_id=video_id,
+                start_sec=hand.start_sec,
+                end_sec=hand.end_sec,
+                duration_sec=hand.duration_sec or (hand.end_sec - hand.start_sec),
+                board_cards=hand.board_cards,
+                flop_timestamp=hand.flop.timestamp_sec if hand.flop else None,
+                turn_timestamp=hand.turn.timestamp_sec if hand.turn else None,
+                river_timestamp=hand.river.timestamp_sec if hand.river else None,
+                pot_size_bb=hand.pot_size_bb,
+                players_count=len(hand.players),
+                winner=hand.winner,
+                win_method=hand.win_method.value if hand.win_method else None,
+                tags=hand.tags,
+                confidence=hand.confidence
+            )
         hands_data.append(hand_flat.model_dump())
 
         # hand_players.jsonl
-        for player in hand.players:
+        for player in players_list:
+            # Support both dict and Player objects
+            if isinstance(player, dict):
+                player_name = player.get("name")
+                seat_no = player.get("seat_no")
+                hole_cards = player.get("hole_cards", [])
+                starting_stack = player.get("starting_stack_bb")
+                ending_stack = player.get("ending_stack_bb")
+                is_winner = player.get("is_winner", False)
+                final_hand = player.get("final_hand")
+                actions_list = player.get("actions", [])
+            else:
+                player_name = player.name
+                seat_no = player.seat_no
+                hole_cards = player.hole_cards
+                starting_stack = player.starting_stack_bb
+                ending_stack = player.ending_stack_bb
+                is_winner = player.is_winner
+                final_hand = player.final_hand
+                actions_list = player.actions
+
             stack_change = None
-            if player.starting_stack_bb and player.ending_stack_bb:
-                stack_change = player.ending_stack_bb - player.starting_stack_bb
+            if starting_stack and ending_stack:
+                stack_change = ending_stack - starting_stack
 
             player_flat = HandPlayerFlat(
                 hand_id=hand_id,
-                player_name=player.name,
-                seat_no=player.seat_no,
-                hole_cards=player.hole_cards,
-                hole_cards_visible=bool(player.hole_cards),
-                starting_stack_bb=player.starting_stack_bb,
-                ending_stack_bb=player.ending_stack_bb,
+                player_name=player_name,
+                seat_no=seat_no,
+                hole_cards=hole_cards,
+                hole_cards_visible=bool(hole_cards),
+                starting_stack_bb=starting_stack,
+                ending_stack_bb=ending_stack,
                 stack_change_bb=stack_change,
-                is_winner=player.is_winner,
-                final_hand=player.final_hand
+                is_winner=is_winner,
+                final_hand=final_hand
             )
             players_data.append(player_flat.model_dump())
 
             # actions.jsonl
-            for action_idx, action in enumerate(player.actions, 1):
+            for action_idx, action in enumerate(actions_list, 1):
+                # Support both dict and Action objects
+                if isinstance(action, dict):
+                    street = action.get("street")
+                    action_type = action.get("action_type")
+                    amount_bb = action.get("amount_bb")
+                    timestamp_sec = action.get("timestamp_sec")
+                    description = action.get("description")
+                else:
+                    street = action.street.value if action.street else None
+                    action_type = action.action_type.value if action.action_type else None
+                    amount_bb = action.amount_bb
+                    timestamp_sec = action.timestamp_sec
+                    description = action.description
+
                 action_flat = ActionFlat(
                     hand_id=hand_id,
                     action_index=action_idx,
-                    player_name=player.name,
-                    street=action.street.value,
-                    action_type=action.action_type.value,
-                    amount_bb=action.amount_bb,
-                    timestamp_sec=action.timestamp_sec,
-                    description=action.description
+                    player_name=player_name,
+                    street=street,
+                    action_type=action_type,
+                    amount_bb=amount_bb,
+                    timestamp_sec=timestamp_sec,
+                    description=description
                 )
                 actions_data.append(action_flat.model_dump())
 

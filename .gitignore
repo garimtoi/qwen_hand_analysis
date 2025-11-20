@@ -75,6 +75,12 @@ docker-compose.override.yml
 htmlcov/
 .pytest_cache/
 .tox/
+progress/
+
+# Playwright E2E tests
+playwright-report/
+test-results/
+.playwright/
 
 # Database
 *.db
@@ -86,3 +92,16 @@ secrets/
 *.key
 *.pem
 credentials.json
+gcp-service-account.json
+
+# Runtime cache files
+file_cache.json
+file_cache_test.json
+completed_videos.json
+context_cache.json
+
+# Uploaded files
+uploads/
+
+# Output files
+output/

@@ -26,9 +26,9 @@ if __name__ == "__main__":
     print("Starting Poker Video Analysis API Server")
     print("=" * 60)
     print()
-    print("[*] Server URL: http://localhost:8000")
-    print("[*] API Docs: http://localhost:8000/docs")
-    print("[*] WebSocket: ws://localhost:8000/ws/progress/{job_id}")
+    print("[*] Server URL: http://localhost:7000")
+    print("[*] API Docs: http://localhost:7000/docs")
+    print("[*] WebSocket: ws://localhost:7000/ws/progress/{job_id}")
     print()
     print("Press Ctrl+C to stop")
     print("=" * 60)
@@ -37,7 +37,7 @@ if __name__ == "__main__":
     uvicorn.run(
         "backend.api.main:app",
         host="0.0.0.0",
-        port=8000,
+        port=7000,
         reload=True,
         log_level="info"
     )
