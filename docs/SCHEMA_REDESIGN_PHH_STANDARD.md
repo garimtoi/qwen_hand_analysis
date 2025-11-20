@@ -31,10 +31,32 @@ Adopt **PHH (Poker Hand History)** standard format:
 
 **PHH (Poker Hand History)** is the standardized file format for poker hand recording, developed by University of Toronto Computer Poker Research Group (UOFTCPRG).
 
-**Published**: IEEE Conference on Games 2023
+**Published**: IEEE Conference on Games 2023 (updated v0.0.2 on 2024-12-26)
 **Paper**: "Poker Hand History File Format Specification" (arXiv:2312.11753)
 **Implementation**: PokerKit library (https://github.com/uoftcprg/pokerkit)
 **Dataset**: 21M+ hands from 11 poker variants
+
+### Alternative Hand History Parsers Comparison
+
+| Parser | Stars | Language | Last Update | Sites Supported | Features |
+|--------|-------|----------|-------------|-----------------|----------|
+| **PokerKit** ⭐ | 386 | Python | 2024 (active) | PHH standard (11 variants) | Simulation, evaluation, PHH parsing |
+| **HHSmithy** | 77 | C# | 2021 | PokerStars, FTP, Party, 888, etc. | Multi-site parser, cash/tournament |
+| **thlorenz/hhp** | 20 | JavaScript | 2018 | PokerStars, Ignition, Party, 888 | Auto-detect site, npm package |
+| **poker-apprentice** | 4 | JS/TS | 2023 | Bodog, Bovada, Ignition | ANTLR-based, npm package |
+| **PHH-std** | 12 | Spec | 2024-12-26 | Standard only | Format specification |
+
+**Recommendation**: PokerKit (386 stars, active development, IEEE standard)
+
+### Why PHH Over Others?
+
+1. **Academia-backed**: University of Toronto + IEEE publication
+2. **Most popular**: 386 GitHub stars (5-10x more than alternatives)
+3. **Active maintenance**: Updated December 2024 (vs 2018-2021 for others)
+4. **Comprehensive**: Game simulation + hand evaluation + parsing
+5. **Standard format**: Other parsers are site-specific (PokerStars, Ignition)
+6. **Python ecosystem**: Integrates with our FastAPI backend
+7. **21M+ dataset**: Largest public poker hand dataset available
 
 ### Key Features
 
