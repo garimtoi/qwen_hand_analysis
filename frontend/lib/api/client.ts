@@ -162,4 +162,60 @@ export async function getGCSVideos(): Promise<{
   return fetchApi('/api/gcs-videos')
 }
 
+// Queue Management (PRD-0002)
+export async function scanUnanalyzedVideos(prefix?: string): Promise<{
+  unanalyzed_count: number
+  unanalyzed_videos: string[]
+  message: string
+}> {
+  const params = prefix ? `?prefix=${encodeURIComponent(prefix)}` : ''
+  return fetchApi(`/api/queue/scan${params}`)
+}
+
+export async function queueBatchAnalysis(request: {
+  gcs_uris: string[]
+  tournament_id?: string
+  priority?: number
+}): Promise<{
+  batch_id: string
+  total_videos: number
+  message: string
+}> {
+  return fetchApi('/api/queue/batch', {
+    method: 'POST',
+    body: JSON.stringify(request),
+  })
+}
+
+export async function getQueueStatus(): Promise<{
+  pending: number
+  processing: number
+  completed: number
+  failed: number
+  total: number
+}> {
+  return fetchApi('/api/queue/status')
+}
+
+export async function retryFailedVideo(videoId: string): Promise<{
+  success: boolean
+  video_id: string
+  message: string
+}> {
+  return fetchApi(`/api/queue/retry/${videoId}`, {
+    method: 'POST',
+  })
+}
+
+export async function getQueueStats(): Promise<{
+  total_videos: number
+  completed_videos: number
+  pending_videos: number
+  failed_videos: number
+  completion_rate: number
+  retry_stats: Record<string, any>
+}> {
+  return fetchApi('/api/queue/stats')
+}
+
 export { ApiError }

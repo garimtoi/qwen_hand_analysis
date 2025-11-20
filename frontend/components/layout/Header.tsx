@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Video, BarChart3, Cloud } from 'lucide-react'
+import { Video, BarChart3, Cloud, ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
@@ -12,6 +12,8 @@ export function Header() {
   const navItems = [
     { href: '/', label: '홈', icon: Video },
     { href: '/videos', label: 'GCS 영상 목록', icon: Cloud },
+    { href: '/queue', label: '배치 분석 큐', icon: ListChecks },
+    { href: '/dashboard', label: '대시보드', icon: BarChart3 },
   ]
 
   return (
