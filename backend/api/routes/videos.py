@@ -376,12 +376,12 @@ async def get_gcs_video_info(filename: str):
 # ✅ FIXED: Parameterized route AFTER specific routes
 @router.get(
     "/videos/{video_id}",
-    summary="영상 상세 정보",
-    description="특정 영상의 상세 정보를 조회합니다."
+    summary="영상 상세 정보 (Firestore 우선)",
+    description="Firestore에서 영상 메타데이터를 조회합니다. 없으면 로컬 파일 정보를 반환합니다."
 )
 async def get_video_detail(video_id: str):
     """
-    영상 상세 정보 조회
+    영상 상세 정보 조회 (Firestore 우선, 로컬 fallback)
 
     Args:
         video_id: 영상 ID
@@ -390,7 +390,35 @@ async def get_video_detail(video_id: str):
         영상 상세 정보
     """
     try:
-        # uploads 디렉토리에서 파일 찾기
+        # 1. Try Firestore first (PRIMARY - GCS → Firestore pipeline)
+        try:
+            from backend.storage.firestore_writer import FirestoreWriter
+
+            firestore_writer = FirestoreWriter()
+            video_ref = firestore_writer.db.collection('videos').document(video_id)
+            video_doc = video_ref.get()
+
+            if video_doc.exists:
+                video_data = video_doc.to_dict()
+
+                # Return Firestore data
+                return {
+                    "id": video_id,
+                    "gcs_uri": video_data.get('gcs_uri'),
+                    "tournament_id": video_data.get('tournament_id'),
+                    "day": video_data.get('day'),
+                    "table": video_data.get('table'),
+                    "blind_structure": video_data.get('blind_structure', {}),
+                    "stats": video_data.get('stats', {}),
+                    "created_at": video_data.get('created_at'),
+                    "updated_at": video_data.get('updated_at'),
+                    "source": "firestore"
+                }
+        except Exception as firestore_error:
+            # Firestore not available or video not found, fall back to local
+            pass
+
+        # 2. Fallback to local file (LEGACY - local upload → JSONL)
         uploads_dir = Path("uploads")
         video_extensions = {'.mp4', '.avi', '.mov', '.mkv', '.flv', '.wmv'}
 
@@ -404,7 +432,7 @@ async def get_video_detail(video_id: str):
         if not video_path:
             raise HTTPException(
                 status_code=404,
-                detail=f"Video not found: {video_id}"
+                detail=f"Video not found in Firestore or local storage: {video_id}"
             )
 
         # 파일 정보 수집
@@ -429,7 +457,8 @@ async def get_video_detail(video_id: str):
             "file_size": stat.st_size,
             "uploaded_at": datetime.fromtimestamp(stat.st_ctime).isoformat(),
             "status": status,
-            "hands_count": hands_count if status == "completed" else None
+            "hands_count": hands_count if status == "completed" else None,
+            "source": "local"
         }
 
         return video_info
@@ -440,4 +469,73 @@ async def get_video_detail(video_id: str):
         raise HTTPException(
             status_code=500,
             detail=f"Failed to get video detail: {str(e)}"
+        )
+
+
+# ===== Firestore-based API Endpoints =====
+
+@router.get(
+    "/videos/{video_id}/hands",
+    summary="Firestore에서 핸드 목록 조회",
+    description="Firestore에 저장된 영상의 핸드 목록을 조회합니다."
+)
+async def get_video_hands_firestore(video_id: str):
+    """
+    Firestore에서 영상의 핸드 목록 조회
+
+    Args:
+        video_id: 영상 ID
+
+    Returns:
+        핸드 목록
+    """
+    try:
+        from backend.storage.firestore_writer import FirestoreWriter
+
+        firestore_writer = FirestoreWriter()
+
+        # Firestore에서 핸드 목록 조회
+        hands_ref = firestore_writer.db.collection('hands')
+        query = hands_ref.where('video_id', '==', video_id).order_by('hand_number')
+        hands_docs = query.stream()
+
+        hands = []
+        for hand_doc in hands_docs:
+            hand_data = hand_doc.to_dict()
+
+            # Python dict → JSON serializable format
+            hands.append({
+                'hand_id': hand_data.get('hand_id'),
+                'hand_number': hand_data.get('hand_number'),
+                'start_sec': hand_data.get('start_sec'),
+                'end_sec': hand_data.get('end_sec'),
+                'duration_sec': hand_data.get('duration_sec'),
+                'board_cards': hand_data.get('board_cards', []),
+                'pot_size_bb': hand_data.get('pot_bb'),  # Firestore uses 'pot_bb'
+                'pot_chips': hand_data.get('pot_chips'),
+                'winner': hand_data.get('winner'),
+                'win_method': hand_data.get('win_method'),
+                'players_count': hand_data.get('players_count'),
+                'confidence': hand_data.get('confidence', 1.0),
+                'validation_errors_count': hand_data.get('validation_errors_count', 0),
+                'validation_warnings_count': hand_data.get('validation_warnings_count', 0),
+                'tags': hand_data.get('tags', [])
+            })
+
+        return {
+            'hands': hands,
+            'total_hands': len(hands),
+            'video_id': video_id
+        }
+
+    except Exception as e:
+        # Check if it's an index error
+        if 'index' in str(e).lower():
+            raise HTTPException(
+                status_code=500,
+                detail=f"Firestore composite index not ready. Please wait a few minutes and try again. Error: {str(e)}"
+            )
+        raise HTTPException(
+            status_code=500,
+            detail=f"Failed to fetch hands from Firestore: {str(e)}"
         )

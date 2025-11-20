@@ -145,7 +145,7 @@ export async function getVideoHands(videoId: string): Promise<Hand[]> {
 }
 
 export async function getHandDetail(handId: string): Promise<Hand> {
-  return fetchApi(`/api/hands/${handId}`)
+  return fetchApi(`/api/hands/detail/${handId}`)
 }
 
 // GCS video list
