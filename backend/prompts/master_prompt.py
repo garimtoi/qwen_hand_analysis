@@ -126,6 +126,11 @@ Extract information for EVERY poker hand in this video and output in JSON format
 4. Confidence: 0.0 to 1.0 (higher is better)
 5. If data is unclear, set confidence lower and note it
 6. For hole cards, only include when explicitly shown on screen
+
+**EXCLUSION RULES - SKIP replay/highlight hands:**
+- Skip hands with on-screen text: "PREVIOUSLY", "HIGHLIGHT", "EARLIER", "RECAP", "FLASHBACK"
+- Skip hands with grayscale/sepia visual filters (indicates replay)
+- Only include LIVE hands, not replays of earlier action
 """
 
 
@@ -262,9 +267,16 @@ Correct Output:
 
 ---
 
+**EXCLUSION RULES - SKIP replay/highlight hands:**
+- Skip hands with on-screen text: "PREVIOUSLY", "HIGHLIGHT", "EARLIER", "RECAP", "FLASHBACK"
+- Skip hands with grayscale/sepia visual filters (indicates replay)
+- Only include LIVE hands, not replays of earlier action
+
+---
+
 **NOW ANALYZE THE PROVIDED VIDEO:**
 
-Extract ALL hands following the same JSON format as the examples above.
+Extract ALL **LIVE** hands following the same JSON format as the examples above.
 
 **CARD NOTATION:**
 - Use format: Rank + Suit (e.g., "As", "Kh", "7c")
@@ -476,9 +488,36 @@ For each player:
 
 ---
 
+**⚠️ EXCLUSION RULES - SKIP THESE HANDS:**
+
+**DO NOT include hands that are REPLAYS or HIGHLIGHTS.**
+Look for on-screen text indicators and EXCLUDE hands when you see:
+
+1. **"PREVIOUSLY"** - Replay of earlier hand
+2. **"HIGHLIGHT"** or **"HIGHLIGHTS"** - Highlight reel
+3. **"EARLIER"** or **"EARLIER TODAY"** - Past footage
+4. **"RECAP"** - Summary/recap content
+5. **"REWIND"** - Replay segment
+6. **"FLASHBACK"** - Historical footage
+7. **"DAY X RECAP"** (e.g., "DAY 1 RECAP") - Previous day summary
+8. **Grayscale/sepia video filter** - Often indicates replay
+9. **"BEST OF"** or **"TOP HANDS"** - Compilation content
+
+**WHY:** These are duplicate hands that were already recorded in their original position.
+Including them would cause duplicate data in our analysis.
+
+**HOW TO DETECT:**
+- Watch for overlay text in corners or center of screen
+- Check for visual filters (black & white, faded colors)
+- Notice if the same players/cards appear twice in the video
+
+If you see any of these indicators, **SKIP that entire hand** and continue to the next live hand.
+
+---
+
 **NOW ANALYZE THE PROVIDED VIDEO:**
 
-Extract ALL hands following the EXACT JSON format with STRICT VALIDATION RULES.
+Extract ALL **LIVE** hands following the EXACT JSON format with STRICT VALIDATION RULES.
 
 **DOUBLE-CHECK BEFORE OUTPUTTING:**
 1. ✅ All cards use format: [AKQJT23456789][shdc] (no "3a", "K3", "To", "A5", "Ak")
@@ -486,6 +525,7 @@ Extract ALL hands following the EXACT JSON format with STRICT VALIDATION RULES.
 3. ✅ All mandatory fields present (no nulls for seat, starting_stack_bb, ending_stack_bb)
 4. ✅ Winner name matches one player's name exactly
 5. ✅ Board cards count matches street timestamps
+6. ✅ NO replay/highlight hands included (check for "PREVIOUSLY", "HIGHLIGHT" text)
 
 **OUTPUT ONLY VALID JSON - NO OTHER TEXT**
 """

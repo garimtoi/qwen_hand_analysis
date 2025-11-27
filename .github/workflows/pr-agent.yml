@@ -1,0 +1,87 @@
+# Qodo PR-Agent - AI 기반 자동 코드 리뷰
+# Reference: https://github.com/qodo-ai/pr-agent
+# Model: Groq Free Tier (Llama 3.3 70B) - 무료!
+#
+# 설정 방법:
+# 1. https://console.groq.com/keys 에서 API 키 발급 (무료)
+# 2. GitHub Secrets에 GROQ_API_KEY 추가
+
+name: PR-Agent AI Review (Groq Free)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  # ============================================
+  # PR 오픈 시 자동 리뷰
+  # ============================================
+  pr-agent-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PR Agent Review (Groq)
+        uses: Codium-ai/pr-agent@main
+        env:
+          # Groq 무료 티어 사용
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+          # PR-Agent 설정
+          CONFIG.MODEL: "groq/llama-3.3-70b-versatile"
+          CONFIG.MODEL_TURBO: "groq/llama-3.1-8b-instant"
+          CONFIG.FALLBACK_MODELS: '["groq/llama-3.1-8b-instant"]'
+          CONFIG.MAX_MODEL_TOKENS: "8000"
+        with:
+          # 자동 실행 명령어
+          auto_review: true
+          auto_describe: true
+          auto_improve: false  # 토큰 절약
+
+  # ============================================
+  # PR 코멘트 명령어 지원
+  # ============================================
+  pr-agent-commands:
+    if: github.event_name == 'issue_comment' && contains(github.event.comment.body, '/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: PR Agent Commands (Groq)
+        uses: Codium-ai/pr-agent@main
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CONFIG.MODEL: "groq/llama-3.3-70b-versatile"
+          CONFIG.MODEL_TURBO: "groq/llama-3.1-8b-instant"
+
+# ============================================
+# 지원 명령어 (PR 코멘트에서 사용)
+# ============================================
+# /review        - 코드 리뷰 실행
+# /describe      - PR 설명 자동 생성
+# /improve       - 코드 개선 제안
+# /ask <질문>    - PR 관련 질문
+# /update_changelog - 체인지로그 업데이트
+# /add_docs      - 문서 자동 생성
+# /test          - 테스트 코드 제안
+#
+# ============================================
+# Groq 무료 티어 정보
+# ============================================
+# - 모델: Llama 3.3 70B (코드 리뷰에 적합)
+# - 속도: 초고속 (LPU 기술)
+# - 비용: 무료
+# - 제한: Rate limit 있음 (개인 프로젝트 충분)
+# - 발급: https://console.groq.com/keys

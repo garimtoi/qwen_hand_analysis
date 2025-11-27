@@ -2,8 +2,8 @@
 
 **Poker Hand Analyzer - Complete Technical Guide**
 
-**Version**: 0.6.0 (Phase 6 - Firestore Direct Storage) + PRD-0002 (In Progress)
-**Last Updated**: 2025-01-20
+**Version**: 0.7.1 (Long Video Analysis Support)
+**Last Updated**: 2025-01-26
 
 ---
 
@@ -19,6 +19,7 @@
 8. [Troubleshooting](#troubleshooting)
 9. [Quality Validation System](#quality-validation-system)
 10. [Data Flow & Ecosystem](#data-flow--ecosystem)
+11. [Long Video Analysis (10+ Hours)](#long-video-analysis-10-hours)
 
 ---
 
@@ -70,7 +71,8 @@
 
 **Infrastructure**:
 - Docker + docker-compose
-- GitHub Actions (CI/CD)
+- GitHub Actions (CI/CD) - Matrix parallel testing
+- PR-Agent (Groq Llama 3.3 70B - Free tier)
 - Nginx (Reverse proxy)
 
 ---
@@ -1092,9 +1094,94 @@ print(f"Cached cost: ${cached_cost:.4f}")
 
 ---
 
+## CI/CD Workflow v2.0
+
+### GitHub Actions Matrix
+
+3개 영역 병렬 테스트 실행:
+
+```yaml
+# .github/workflows/parallel-quality-gates.yml
+strategy:
+  matrix:
+    area: [frontend, backend, infra]
+  fail-fast: false
+  max-parallel: 3
+```
+
+**Workflow Files**:
+- `parallel-quality-gates.yml` - Matrix 병렬 테스트
+- `pr-agent.yml` - AI 코드 리뷰 (Groq)
+
+### PR-Agent AI Code Review
+
+**Model**: Groq Llama 3.3 70B (Free Tier)
+
+```bash
+# Setup
+1. Get API key: https://console.groq.com
+2. Add to GitHub Secrets:
+   gh secret set GROQ_API_KEY
+```
+
+**PR Commands**:
+| Command | Description |
+|---------|-------------|
+| `/review` | Run code review |
+| `/describe` | Auto-generate PR description |
+| `/improve` | Code improvement suggestions |
+| `/ask <question>` | Ask about PR |
+
+**Configuration**: `.pr_agent.toml`
+
+```toml
+[config]
+model = "groq/llama-3.3-70b-versatile"
+model_turbo = "groq/llama-3.1-8b-instant"
+max_model_tokens = 8000
+
+[pr_reviewer]
+enable_review_labels_security = true
+enable_review_labels_effort = true
+require_score_review = true
+```
+
+### Workflow v2.0 Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Workflow v2.0 Pipeline                    │
+└─────────────────────────────────────────────────────────────┘
+
+1. BRANCH CREATION (Parallel)
+   ├── feature/frontend-{task}
+   ├── feature/backend-{task}
+   └── feature/infra-{task}
+
+2. IMPLEMENTATION (3 Agents Parallel)
+   ├── frontend-developer agent
+   ├── backend-architect agent
+   └── deployment-engineer agent
+
+3. TEST & REVIEW
+   ├── GitHub Actions Matrix (Cloud)
+   ├── PR-Agent AI Review (Groq)
+   └── code-reviewer agent (Local)
+
+4. MERGE
+   └── Squash merge to main
+```
+
+**Pass Criteria**:
+- Critical issues: 0
+- High issues: 0
+- Tests: All passing
+
+---
+
 ## Next Steps
 
-1. **PRD-0002**: Complete GCS Video Management system (3 weeks)
+1. **PRD-0002**: Complete GCS Video Management system
 2. **Vector Search**: Implement semantic search with Vertex AI
 3. **BigQuery**: Set up auto-sync for analytics
 4. **Frontend**: Build Next.js dashboard
@@ -1102,6 +1189,613 @@ print(f"Cached cost: ${cached_cost:.4f}")
 
 ---
 
-**Last Updated**: 2025-01-20
+## Long Video Analysis (10+ Hours)
+
+### Problem
+
+현재 AI API들의 영상 길이 제한:
+
+| API | 최대 영상 길이 | 비고 |
+|-----|---------------|------|
+| **Gemini API** | **90분** | 1fps 샘플링, 2GB 파일 제한 |
+| **OpenAI GPT-4 Vision** | 프레임 기반 | 요청당 20개 이미지 제한 |
+| **Twelve Labs Pegasus** | **1시간** | 장시간 영상 특화 |
+
+**결론**: 10시간 영상을 한 번에 처리할 수 있는 AI API는 없습니다.
+
+### Solution: LongVideoAnalyzer
+
+**오버랩 청킹 + 핸드 병합** 전략으로 10시간+ 영상을 처리합니다.
+
+```
+10시간 영상
+    │
+    ▼
+┌─────────────────────────────────────────────────┐
+│ FFmpeg 청킹 (30분 단위 + 2분 오버랩)              │
+│                                                 │
+│ Chunk 1: 00:00 ~ 32:00                          │
+│ Chunk 2: 30:00 ~ 62:00                          │
+│ Chunk 3: 60:00 ~ 92:00                          │
+│ ...                                             │
+│ Chunk 20: 570:00 ~ 600:00                       │
+└─────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────┐
+│ 각 청크 Gemini 분석                              │
+│ (기존 analyze_gcs_to_firestore.py 활용)          │
+└─────────────────────────────────────────────────┘
+    │
+    ▼
+┌─────────────────────────────────────────────────┐
+│ 후처리                                          │
+│ 1. 절대 타임스탬프 변환                          │
+│ 2. 오버랩 구간 중복 제거                         │
+│ 3. 불완전 핸드 병합                              │
+└─────────────────────────────────────────────────┘
+    │
+    ▼
+Firestore 저장 (hands_phh collection)
+```
+
+### Implementation
+
+#### LongVideoAnalyzer Class
+
+**Location**: `backend/api/services/long_video_analyzer.py`
+
+```python
+import asyncio
+import subprocess
+from pathlib import Path
+from typing import List, Tuple, Optional
+from dataclasses import dataclass
+from backend.models.schemas import Hand
+
+
+@dataclass
+class ChunkInfo:
+    """청크 메타데이터"""
+    index: int
+    start_sec: float
+    end_sec: float
+    file_path: str
+
+    @property
+    def duration(self) -> float:
+        return self.end_sec - self.start_sec
+
+
+class LongVideoAnalyzer:
+    """
+    10시간+ 영상 분석기
+
+    전략: 오버랩 청킹 + 중복 제거 + 불완전 핸드 병합
+
+    Usage:
+        analyzer = LongVideoAnalyzer(chunk_minutes=30, overlap_seconds=120)
+        hands = await analyzer.analyze("gs://bucket/10hour_video.mp4")
+    """
+
+    def __init__(
+        self,
+        chunk_minutes: int = 30,
+        overlap_seconds: int = 120,  # 2분 오버랩 (평균 핸드 길이보다 길게)
+        temp_dir: str = "./temp_chunks"
+    ):
+        self.chunk_duration = chunk_minutes * 60
+        self.overlap = overlap_seconds
+        self.temp_dir = Path(temp_dir)
+        self.temp_dir.mkdir(exist_ok=True)
+
+    async def analyze(
+        self,
+        video_path: str,
+        tournament_id: str,
+        day: int,
+        table: int,
+        **kwargs
+    ) -> List[Hand]:
+        """
+        긴 영상 분석 메인 메서드
+
+        Args:
+            video_path: GCS URI 또는 로컬 경로
+            tournament_id: 토너먼트 ID
+            day: 대회 일차
+            table: 테이블 번호
+            **kwargs: analyze_gcs_to_firestore.py 추가 옵션
+
+        Returns:
+            List[Hand]: 중복 제거 및 병합된 핸드 목록
+        """
+        # 1. 영상 다운로드 (GCS인 경우)
+        local_path = await self._ensure_local(video_path)
+
+        # 2. 영상 길이 확인
+        total_duration = self._get_video_duration(local_path)
+        print(f"[*] 영상 길이: {total_duration/3600:.1f}시간 ({total_duration}초)")
+
+        # 3. 90분 이하면 일반 분석
+        if total_duration <= 90 * 60:
+            print("[*] 90분 이하 영상 - 일반 분석 수행")
+            return await self._analyze_single(local_path, tournament_id, day, table, **kwargs)
+
+        # 4. 오버랩 청킹
+        chunks = self._create_overlapping_chunks(local_path, total_duration)
+        print(f"[*] {len(chunks)}개 청크 생성 완료")
+
+        # 5. 각 청크 분석
+        all_hands = []
+        for chunk in chunks:
+            print(f"[*] 청크 {chunk.index + 1}/{len(chunks)} 분석 중...")
+            hands = await self._analyze_chunk(chunk, tournament_id, day, table, **kwargs)
+
+            # 절대 타임스탬프로 변환
+            for hand in hands:
+                hand.start_sec += chunk.start_sec
+                hand.end_sec += chunk.start_sec
+                if hand.flop:
+                    hand.flop.timestamp_sec += chunk.start_sec
+                if hand.turn:
+                    hand.turn.timestamp_sec += chunk.start_sec
+                if hand.river:
+                    hand.river.timestamp_sec += chunk.start_sec
+
+            all_hands.extend(hands)
+            print(f"    └─ {len(hands)}개 핸드 검출")
+
+        # 6. 중복 제거 (오버랩 구간)
+        unique_hands = self._deduplicate_by_timestamp(all_hands)
+        print(f"[*] 중복 제거: {len(all_hands)} → {len(unique_hands)}개")
+
+        # 7. 불완전 핸드 병합
+        final_hands = self._merge_incomplete_hands(unique_hands)
+        print(f"[*] 최종 핸드 수: {len(final_hands)}개")
+
+        # 8. 정리
+        self._cleanup_chunks(chunks)
+
+        return final_hands
+
+    def _create_overlapping_chunks(
+        self,
+        video_path: str,
+        total_duration: float
+    ) -> List[ChunkInfo]:
+        """FFmpeg로 오버랩 청크 생성"""
+        chunks = []
+        start = 0
+        index = 0
+
+        while start < total_duration:
+            end = min(start + self.chunk_duration + self.overlap, total_duration)
+
+            # FFmpeg로 청크 추출
+            chunk_path = self.temp_dir / f"chunk_{index:03d}.mp4"
+            self._extract_chunk(video_path, start, end - start, str(chunk_path))
+
+            chunks.append(ChunkInfo(
+                index=index,
+                start_sec=start,
+                end_sec=end,
+                file_path=str(chunk_path)
+            ))
+
+            start += self.chunk_duration  # 오버랩 제외하고 다음 시작점
+            index += 1
+
+        return chunks
+
+    def _extract_chunk(
+        self,
+        input_path: str,
+        start_sec: float,
+        duration: float,
+        output_path: str
+    ):
+        """FFmpeg로 영상 구간 추출"""
+        cmd = [
+            "ffmpeg", "-y",
+            "-ss", str(start_sec),
+            "-i", input_path,
+            "-t", str(duration),
+            "-c", "copy",  # 재인코딩 없이 빠른 추출
+            "-avoid_negative_ts", "1",
+            output_path
+        ]
+        subprocess.run(cmd, capture_output=True, check=True)
+
+    def _get_video_duration(self, video_path: str) -> float:
+        """FFprobe로 영상 길이 확인"""
+        cmd = [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            video_path
+        ]
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        return float(result.stdout.strip())
+
+    def _deduplicate_by_timestamp(self, hands: List[Hand]) -> List[Hand]:
+        """
+        시작 시간 기준 5초 이내 중복 제거
+
+        동일 핸드가 오버랩 구간에서 2번 검출될 때:
+        - confidence가 높은 것 유지
+        - board_cards가 더 많은 것 유지
+        """
+        if not hands:
+            return []
+
+        hands.sort(key=lambda h: h.start_sec)
+        unique = []
+
+        for hand in hands:
+            if not unique:
+                unique.append(hand)
+                continue
+
+            last = unique[-1]
+
+            # 5초 이내 시작 = 같은 핸드로 판단
+            if abs(hand.start_sec - last.start_sec) < 5:
+                # 더 좋은 데이터 유지
+                if self._is_better_hand(hand, last):
+                    unique[-1] = hand
+            else:
+                unique.append(hand)
+
+        return unique
+
+    def _is_better_hand(self, hand1: Hand, hand2: Hand) -> bool:
+        """hand1이 hand2보다 더 좋은 데이터인지 판단"""
+        # 1. confidence 비교
+        if hand1.confidence != hand2.confidence:
+            return hand1.confidence > hand2.confidence
+
+        # 2. board_cards 개수 비교
+        len1 = len(hand1.board_cards) if hand1.board_cards else 0
+        len2 = len(hand2.board_cards) if hand2.board_cards else 0
+        if len1 != len2:
+            return len1 > len2
+
+        # 3. winner 존재 여부
+        if hand1.winner and not hand2.winner:
+            return True
+
+        return False
+
+    def _merge_incomplete_hands(self, hands: List[Hand]) -> List[Hand]:
+        """
+        청크 경계에서 잘린 불완전 핸드 병합
+
+        불완전 핸드 조건:
+        - winner가 없음
+        - board_cards가 5장 미만인데 win_method가 FOLD가 아님
+        - 다음 핸드와 시간 간격이 2분 이내
+        """
+        if len(hands) < 2:
+            return hands
+
+        merged = []
+        i = 0
+
+        while i < len(hands):
+            current = hands[i]
+
+            # 마지막 핸드거나 완전한 핸드면 그대로 추가
+            if i == len(hands) - 1 or not self._is_incomplete(current):
+                merged.append(current)
+                i += 1
+                continue
+
+            # 다음 핸드와 병합 가능한지 확인
+            next_hand = hands[i + 1]
+
+            # 시간 간격이 2분 이내이고, 다음 핸드가 현재 핸드의 연속인 경우
+            time_gap = next_hand.start_sec - current.end_sec
+            if time_gap < 120 and self._is_continuation(current, next_hand):
+                merged_hand = self._merge_two_hands(current, next_hand)
+                merged.append(merged_hand)
+                i += 2  # 두 핸드 모두 처리됨
+            else:
+                merged.append(current)
+                i += 1
+
+        return merged
+
+    def _is_incomplete(self, hand: Hand) -> bool:
+        """핸드가 불완전한지 확인"""
+        # 승자가 없음
+        if not hand.winner:
+            return True
+
+        # FOLD가 아닌데 보드카드가 불완전
+        if hand.win_method != "FOLD":
+            board_count = len(hand.board_cards) if hand.board_cards else 0
+            if board_count < 5:
+                return True
+
+        return False
+
+    def _is_continuation(self, hand1: Hand, hand2: Hand) -> bool:
+        """hand2가 hand1의 연속인지 확인"""
+        # hand_number가 같으면 같은 핸드의 다른 부분
+        if hand1.hand_number == hand2.hand_number:
+            return True
+
+        # 시간이 거의 연속이면 같은 핸드일 가능성
+        if abs(hand1.end_sec - hand2.start_sec) < 5:
+            return True
+
+        return False
+
+    def _merge_two_hands(self, hand1: Hand, hand2: Hand) -> Hand:
+        """두 핸드를 하나로 병합"""
+        # hand1 기반으로 hand2 데이터 병합
+        merged = hand1.model_copy(deep=True)
+
+        # 종료 시간 업데이트
+        merged.end_sec = max(hand1.end_sec, hand2.end_sec)
+        merged.duration_sec = merged.end_sec - merged.start_sec
+
+        # board_cards 병합 (더 많은 쪽 사용)
+        if hand2.board_cards and len(hand2.board_cards) > len(merged.board_cards or []):
+            merged.board_cards = hand2.board_cards
+
+        # winner 업데이트 (없으면 hand2에서 가져옴)
+        if not merged.winner and hand2.winner:
+            merged.winner = hand2.winner
+            merged.win_method = hand2.win_method
+
+        # confidence는 평균
+        merged.confidence = (hand1.confidence + hand2.confidence) / 2
+
+        return merged
+
+    async def _ensure_local(self, video_path: str) -> str:
+        """GCS URI면 로컬로 다운로드"""
+        if video_path.startswith("gs://"):
+            local_path = self.temp_dir / "source_video.mp4"
+            cmd = ["gsutil", "cp", video_path, str(local_path)]
+            subprocess.run(cmd, check=True)
+            return str(local_path)
+        return video_path
+
+    async def _analyze_single(
+        self,
+        video_path: str,
+        tournament_id: str,
+        day: int,
+        table: int,
+        **kwargs
+    ) -> List[Hand]:
+        """단일 영상 분석 (90분 이하)"""
+        from backend.api.services.gemini_service import get_gemini_service
+
+        service = get_gemini_service()
+        return await service.analyze_video(
+            video_path=video_path,
+            tournament_id=tournament_id,
+            day=day,
+            table=table,
+            **kwargs
+        )
+
+    async def _analyze_chunk(
+        self,
+        chunk: ChunkInfo,
+        tournament_id: str,
+        day: int,
+        table: int,
+        **kwargs
+    ) -> List[Hand]:
+        """청크 분석"""
+        return await self._analyze_single(
+            chunk.file_path,
+            tournament_id,
+            day,
+            table,
+            **kwargs
+        )
+
+    def _cleanup_chunks(self, chunks: List[ChunkInfo]):
+        """임시 청크 파일 정리"""
+        for chunk in chunks:
+            try:
+                Path(chunk.file_path).unlink()
+            except Exception:
+                pass
+
+
+# 편의 함수
+async def analyze_long_video(
+    video_path: str,
+    tournament_id: str,
+    day: int,
+    table: int,
+    chunk_minutes: int = 30,
+    overlap_seconds: int = 120,
+    **kwargs
+) -> List[Hand]:
+    """
+    긴 영상 분석 편의 함수
+
+    Example:
+        hands = await analyze_long_video(
+            "gs://bucket/10hour_tournament.mp4",
+            tournament_id="WSOP2025",
+            day=1,
+            table=1
+        )
+    """
+    analyzer = LongVideoAnalyzer(
+        chunk_minutes=chunk_minutes,
+        overlap_seconds=overlap_seconds
+    )
+    return await analyzer.analyze(
+        video_path=video_path,
+        tournament_id=tournament_id,
+        day=day,
+        table=table,
+        **kwargs
+    )
+```
+
+### CLI Script
+
+**Location**: `scripts/analyze_long_video.py`
+
+```bash
+# 사용법
+python scripts/analyze_long_video.py \
+  gs://wsop-archive-raw/10hour_final_table.mp4 \
+  --tournament-id WSOP2025 \
+  --day 7 \
+  --table 1 \
+  --chunk-minutes 30 \
+  --overlap-seconds 120
+```
+
+### Hand Boundary Handling Strategies
+
+#### Strategy 1: Overlap Chunking (기본 - 권장)
+
+```
+청크 1: 00:00 ~ 32:00 (30분 + 2분 오버랩)
+청크 2: 30:00 ~ 62:00 (30분 + 2분 오버랩)
+```
+
+**중복 제거 로직**:
+- 시작 시간 5초 이내 = 같은 핸드
+- confidence 높은 것 유지
+
+**장점**: 구현 간단, 핸드 누락 없음
+**단점**: 분석 비용 ~7% 증가
+
+#### Strategy 2: Smart Split Point Detection (고급)
+
+포커 영상 특성을 활용해 안전한 분할점 탐지:
+
+```python
+def find_safe_split_points(video_path: str) -> List[float]:
+    """
+    핸드 경계가 아닌 안전한 분할점 찾기
+
+    안전한 분할점:
+    - 핸드 종료 후 pot 정리 시점
+    - 딜러가 카드를 모으는 시점
+    - 새 핸드 시작 전 블라인드 포스팅 직전
+    """
+    from scenedetect import detect, ContentDetector
+
+    # 장면 변화 감지
+    scene_list = detect(video_path, ContentDetector(threshold=30))
+
+    # 30분 배수 ± 2분 범위의 장면 전환점 필터링
+    safe_points = []
+    for start, end in scene_list:
+        scene_time = start.get_seconds()
+        for target in range(1800, int(total_duration), 1800):  # 30분 간격
+            if abs(scene_time - target) < 120:  # ±2분
+                safe_points.append(scene_time)
+
+    return safe_points
+```
+
+#### Strategy 3: Two-Pass Analysis (최고 정확도)
+
+1단계에서 핸드 경계만 빠르게 추출:
+
+```python
+# Pass 1: 경량 프롬프트로 핸드 경계만 추출 (빠름)
+BOUNDARY_PROMPT = """
+이 영상에서 각 포커 핸드의 시작과 종료 시간만 알려주세요.
+JSON: [{"hand": 1, "start_sec": 0, "end_sec": 45}, ...]
+상세 분석은 필요 없습니다.
+"""
+
+# Pass 2: 핸드 경계 기준으로 정확한 청크 생성 후 상세 분석
+```
+
+### Performance
+
+| 영상 길이 | 청크 수 | 분석 시간 | 예상 비용 |
+|----------|--------|----------|----------|
+| 1시간 | 2개 | ~5분 | ~$0.02 |
+| 5시간 | 10개 | ~25분 | ~$0.10 |
+| 10시간 | 20개 | ~50분 | ~$0.20 |
+
+**비용 계산**: $0.0097/5분 × 청크 수 × 1.07 (오버랩)
+
+### Limitations
+
+1. **순차 처리**: 현재는 청크를 순차 분석 (병렬화 가능)
+2. **오디오 트랙 필수**: 영상에 오디오 트랙이 없으면 500 에러 발생 가능
+
+### ✅ GCS Direct Analysis (No Download!)
+
+> **[Issue #5](https://github.com/garimto81/qwen_hand_analysis/issues/5)**: GCS 영상 다운로드 없이 직접 분석 **(Implemented)**
+>
+> **해결책**: Vertex AI REST API의 `videoMetadata.startOffset/endOffset` 파라미터 사용
+>
+> **핵심 발견**:
+> - Python SDK `Part.from_uri()`는 `videoMetadata` 미지원
+> - REST API 직접 호출로 **GCS 영상의 특정 시간 범위만 분석 가능**
+> - 다운로드 없이 10시간+ 영상을 30분 청크로 분석
+>
+> **REST API 요청 구조**:
+> ```json
+> {
+>   "contents": [{
+>     "role": "user",
+>     "parts": [
+>       {
+>         "fileData": {
+>           "mimeType": "video/mp4",
+>           "fileUri": "gs://bucket/10hour_video.mp4"
+>         },
+>         "videoMetadata": {
+>           "startOffset": {"seconds": 0, "nanos": 0},
+>           "endOffset": {"seconds": 1920, "nanos": 0}
+>         }
+>       },
+>       {"text": "Analyze poker hands"}
+>     ]
+>   }]
+> }
+> ```
+>
+> **처리 흐름**:
+> ```
+> 10시간 GCS 영상
+>     │
+>     ▼
+> Chunk 1: startOffset=0s, endOffset=1920s (32분)
+> Chunk 2: startOffset=1800s, endOffset=3720s
+> ... (20개 청크, 2분 오버랩)
+>     │
+>     ▼
+> REST API로 각 청크 분석 (다운로드 없음!)
+>     │
+>     ▼
+> 결과 병합 + 중복 제거
+> ```
+>
+> **참고 문서**:
+> - [Vertex AI Video Understanding](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/multimodal/video-understanding)
+> - [Vertex AI Inference API](https://docs.cloud.google.com/vertex-ai/generative-ai/docs/model-reference/inference)
+
+### Future Improvements
+
+1. **병렬 청크 분석**: 여러 청크 동시 REST API 호출
+2. **장면 기반 분할**: 핸드 경계 자동 감지
+3. **증분 저장**: 청크 완료 시마다 Firestore 저장
+
+---
+
+**Last Updated**: 2025-01-26
 **For detailed development guide, see**: [CLAUDE.md](./CLAUDE.md)
 **For quick start, see**: [README.md](./README.md)
