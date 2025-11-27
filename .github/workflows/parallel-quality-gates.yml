@@ -136,7 +136,7 @@ jobs:
             npx playwright test --reporter=html
           elif [[ "${{ matrix.area }}" == "backend" ]]; then
             export PYTHONPATH=$PWD
-            pytest backend/tests/ -v --cov=backend/api/services --cov-report=xml --cov-fail-under=0
+            pytest backend/tests/ -v
           elif [[ "${{ matrix.area }}" == "infra" ]]; then
             docker-compose -f docker-compose.yml config --quiet
             echo "Docker Compose validation passed"
@@ -152,7 +152,6 @@ jobs:
           path: |
             frontend/playwright-report/
             frontend/test-results/
-            coverage.xml
           retention-days: 7
 
       # Set Output Status

@@ -1,0 +1,101 @@
+{
+  "version": "1.0",
+  "description": "VOD HLS streaming path mapping reference for PokerVOD OTT platform",
+  "note": "This file documents the NAS path structure. Backend API should construct HLS URLs using this mapping.",
+
+  "nas_structure": {
+    "mount_point": "/media",
+    "folders": [
+      "WSOP",
+      "HCL",
+      "PAD",
+      "MPP",
+      "GGMillions"
+    ]
+  },
+
+  "url_format": {
+    "hls_master": "http://localhost:5080/hls/{relative_path_to_video}/master.m3u8",
+    "hls_index": "http://localhost:5080/hls/{relative_path_to_video}/index.m3u8",
+    "thumbnail": "http://localhost:5080/thumb/{relative_path_to_video}/thumb-1.jpg",
+    "examples": [
+      "http://localhost:5080/hls/WSOP/2025/Day1/Table1/hand_001.mp4/master.m3u8",
+      "http://localhost:5080/hls/HCL/Season15/Episode10/full_episode.mp4/index.m3u8",
+      "http://localhost:5080/thumb/WSOP/2025/Day1/Table1/hand_001.mp4/thumb-1.jpg"
+    ]
+  },
+
+  "path_mapping_examples": {
+    "comment": "How Backend API should construct paths from database metadata",
+    "wsop": {
+      "database_fields": {
+        "tournament": "WSOP",
+        "year": 2025,
+        "day": 1,
+        "table": 1,
+        "hand_id": "001"
+      },
+      "constructed_path": "WSOP/2025/Day1/Table1/hand_001.mp4",
+      "hls_url": "http://localhost:5080/hls/WSOP/2025/Day1/Table1/hand_001.mp4/master.m3u8"
+    },
+    "hcl": {
+      "database_fields": {
+        "tournament": "HCL",
+        "season": 15,
+        "episode": 10
+      },
+      "constructed_path": "HCL/Season15/Episode10/full_episode.mp4",
+      "hls_url": "http://localhost:5080/hls/HCL/Season15/Episode10/full_episode.mp4/master.m3u8"
+    },
+    "pad": {
+      "database_fields": {
+        "tournament": "PAD",
+        "season": 8,
+        "episode": 5
+      },
+      "constructed_path": "PAD/Season8/Episode5/full_episode.mp4",
+      "hls_url": "http://localhost:5080/hls/PAD/Season8/Episode5/full_episode.mp4/master.m3u8"
+    },
+    "mpp": {
+      "database_fields": {
+        "tournament": "MPP",
+        "year": 2024,
+        "event_id": 42
+      },
+      "constructed_path": "MPP/2024/event_42.mp4",
+      "hls_url": "http://localhost:5080/hls/MPP/2024/event_42.mp4/master.m3u8"
+    },
+    "ggmillions": {
+      "database_fields": {
+        "tournament": "GGMillions",
+        "year": 2025,
+        "day": 2,
+        "hand_id": "123"
+      },
+      "constructed_path": "GGMillions/2025/Day2/hand_123.mp4",
+      "hls_url": "http://localhost:5080/hls/GGMillions/2025/Day2/hand_123.mp4/master.m3u8"
+    }
+  },
+
+  "backend_api_integration": {
+    "endpoint": "/api/videos/{video_id}/stream-url",
+    "response_format": {
+      "video_id": "wsop2025_d1_t1_001",
+      "hls_master": "http://localhost:5080/hls/WSOP/2025/Day1/Table1/hand_001.mp4/master.m3u8",
+      "hls_index": "http://localhost:5080/hls/WSOP/2025/Day1/Table1/hand_001.mp4/index.m3u8",
+      "thumbnail": "http://localhost:5080/thumb/WSOP/2025/Day1/Table1/hand_001.mp4/thumb-1.jpg",
+      "duration": 180,
+      "format": "mp4"
+    }
+  },
+
+  "test_videos": {
+    "comment": "Use these paths for testing (create dummy files in NAS)",
+    "paths": [
+      "WSOP/test_video.mp4",
+      "HCL/test_stream.mp4",
+      "PAD/demo.mp4"
+    ]
+  }
+}
+

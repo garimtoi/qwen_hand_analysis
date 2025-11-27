@@ -2,58 +2,70 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Video, BarChart3, Cloud, ListChecks } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Search, Home, Star, Users } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export function Header() {
   const pathname = usePathname()
 
   const navItems = [
-    { href: '/', label: '홈', icon: Video },
-    { href: '/videos', label: 'GCS 영상 목록', icon: Cloud },
-    { href: '/queue', label: '배치 분석 큐', icon: ListChecks },
-    { href: '/dashboard', label: '대시보드', icon: BarChart3 },
+    { href: '/', label: 'Home', icon: Home },
+    { href: '/search', label: 'Search', icon: Search },
+    { href: '/highlights', label: 'Highlights', icon: Star },
+    { href: '/players', label: 'Players', icon: Users },
   ]
 
   return (
-    <header className="sticky top-0 z-50 w-full border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-      <div className="container flex h-16 items-center">
-        <div className="mr-4 flex">
-          <Link href="/" className="mr-6 flex items-center space-x-2">
-            <Video className="h-6 w-6" />
-            <span className="hidden font-bold sm:inline-block">
-              Poker Video Analyzer
-            </span>
+    <header className="sticky top-0 z-50 bg-gray-900/95 backdrop-blur-sm border-b border-gray-800">
+      <div className="max-w-7xl mx-auto px-8">
+        <div className="flex items-center justify-between h-16">
+          {/* Logo */}
+          <Link href="/" className="flex items-center gap-2">
+            <div className="w-8 h-8 bg-gradient-to-br from-blue-500 to-purple-600 rounded-md flex items-center justify-center">
+              <span className="text-white font-bold text-lg">P</span>
+            </div>
+            <span className="text-white font-bold text-xl">PokerVOD</span>
           </Link>
-          <nav className="flex items-center space-x-6 text-sm font-medium">
+
+          {/* Navigation */}
+          <nav className="hidden md:flex items-center gap-6">
             {navItems.map((item) => {
               const Icon = item.icon
+              const isActive = pathname === item.href
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    'flex items-center gap-2 transition-colors hover:text-foreground/80',
-                    pathname === item.href
-                      ? 'text-foreground'
-                      : 'text-foreground/60'
+                    'flex items-center gap-2 px-3 py-2 rounded-md transition',
+                    isActive
+                      ? 'bg-gray-800 text-white'
+                      : 'text-gray-400 hover:text-white hover:bg-gray-800/50'
                   )}
                 >
-                  <Icon className="h-4 w-4" />
-                  <span className="hidden md:inline-block">{item.label}</span>
+                  <Icon className="w-4 h-4" />
+                  {item.label}
                 </Link>
               )
             })}
           </nav>
-        </div>
-        <div className="ml-auto flex items-center space-x-4">
-          <Link href="/videos">
-            <Button size="sm" className="gap-2">
-              <Cloud className="h-4 w-4" />
-              <span className="hidden sm:inline-block">GCS 영상 보기</span>
-            </Button>
-          </Link>
+
+          {/* Mobile menu button (placeholder) */}
+          <button className="md:hidden text-gray-400 hover:text-white">
+            <svg
+              className="w-6 h-6"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeWidth={2}
+                d="M4 6h16M4 12h16M4 18h16"
+              />
+            </svg>
+          </button>
         </div>
       </div>
     </header>

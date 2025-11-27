@@ -1,0 +1,85 @@
+name: 버그 리포트
+description: 버그를 발견하셨나요? 여기에 보고해주세요.
+title: "[버그] "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        버그 리포트를 작성해주셔서 감사합니다!
+        가능한 자세히 작성해주시면 더 빠른 해결에 도움이 됩니다.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: 버그 설명
+      description: 어떤 버그가 발생했는지 설명해주세요.
+      placeholder: 영상 분석 중 오류가 발생합니다...
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법
+      description: 버그를 재현하는 단계를 알려주세요.
+      placeholder: |
+        1. '...'로 이동
+        2. '...' 클릭
+        3. '...' 입력
+        4. 오류 발생
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 예상 동작
+      description: 정상적으로 동작했다면 어떻게 되어야 했나요?
+      placeholder: 분석이 완료되고 결과가 표시되어야 합니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 실제 동작
+      description: 실제로 어떤 일이 발생했나요?
+      placeholder: 500 Internal Server Error가 발생했습니다.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 에러 로그 (있는 경우)
+      description: 에러 메시지나 스택 트레이스를 붙여넣어주세요.
+      render: shell
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: 심각도
+      description: 버그의 심각도를 선택해주세요.
+      options:
+        - Critical (서비스 불가)
+        - High (주요 기능 장애)
+        - Medium (부분 기능 장애)
+        - Low (불편함)
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: 환경
+      description: 사용 중인 환경을 알려주세요.
+      placeholder: "Python 3.11, Windows 11, Chrome 120"
+    validations:
+      required: false
+
+  - type: textarea
+    id: additional
+    attributes:
+      label: 추가 정보
+      description: 추가로 공유하고 싶은 정보가 있나요?

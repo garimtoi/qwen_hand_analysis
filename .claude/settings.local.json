@@ -1,0 +1,116 @@
+{
+  "hooks": {
+    "postToolExecution": [
+      {
+        "tool": "Task",
+        "condition": "result.includes('작업 완료') || result.includes('completed')",
+        "action": "자동으로 code-reviewer 에이전트 실행 제안"
+      },
+      {
+        "tool": "Task",
+        "condition": "result.includes('프론트엔드 구현 완료') || result.includes('UI 완료') || result.includes('frontend complete')",
+        "action": "자동으로 playwright-engineer 에이전트 실행 (E2E 테스트)"
+      },
+      {
+        "tool": "Task",
+        "condition": "result.includes('테스트 실패') || result.includes('test failed') || result.includes('E2E 실패')",
+        "action": "자동으로 원본 에이전트 재호출 + 수정 요청"
+      },
+      {
+        "tool": "Task",
+        "condition": "result.includes('리뷰 실패') || result.includes('review failed') || result.includes('코드 리뷰 실패')",
+        "action": "자동으로 원본 에이전트 재호출 + 리뷰 피드백 전달"
+      }
+    ]
+  },
+  "agentRules": {
+    "parallelExecution": {
+      "trigger": ["병렬", "동시에", "parallel", "에이전트들"],
+      "workflow": "branch-based",
+      "autoCreateBranch": true,
+      "autoPR": true,
+      "reviewRequired": true
+    },
+    "codeCompletion": {
+      "trigger": ["코드 작성 완료", "구현 완료", "implementation done"],
+      "autoReview": true,
+      "reviewAgents": ["code-reviewer", "security-auditor"]
+    },
+    "frontendCompletion": {
+      "trigger": ["프론트엔드 구현 완료", "UI 완료", "frontend complete", "React 컴포넌트 완료"],
+      "autoE2ETest": true,
+      "testAgent": "playwright-engineer",
+      "testConfig": {
+        "required": true,
+        "blockPROnFailure": true,
+        "testTypes": ["smoke", "functional", "responsive"],
+        "viewports": ["mobile", "tablet", "desktop"],
+        "retryOnFailure": true,
+        "maxRetries": 2
+      }
+    }
+  },
+  "testGates": {
+    "frontend": {
+      "agent": "playwright-engineer",
+      "required": true,
+      "blocksCodeReview": true,
+      "blocksPR": true
+    },
+    "backend": {
+      "agent": "test-automator",
+      "required": true,
+      "blocksCodeReview": true,
+      "blocksPR": true
+    },
+    "infra": {
+      "agent": "deployment-engineer",
+      "required": false,
+      "dryRunOnly": true
+    }
+  },
+  "reworkLoop": {
+    "enabled": true,
+    "maxRetries": {
+      "e2eTest": 3,
+      "codeReview": 2,
+      "securityAudit": {
+        "critical": 1,
+        "medium": 2,
+        "low": 3
+      }
+    },
+    "onFailure": {
+      "e2eTest": {
+        "action": "recallOriginalAgent",
+        "includeFailureReport": true,
+        "includeScreenshots": true,
+        "sameBranch": true
+      },
+      "codeReview": {
+        "action": "recallOriginalAgent",
+        "includeReviewFeedback": true,
+        "sameBranch": true
+      },
+      "securityAudit": {
+        "critical": {
+          "action": "escalateToUser",
+          "blockAllProgress": true
+        },
+        "medium": {
+          "action": "recallOriginalAgentWithGuidelines",
+          "includeSecurityGuidelines": true
+        },
+        "low": {
+          "action": "autoFixBySecurityAuditor"
+        }
+      }
+    },
+    "escalation": {
+      "trigger": "maxRetriesExceeded",
+      "notifyUser": true,
+      "includeFailureHistory": true,
+      "suggestManualIntervention": true
+    }
+  }
+}

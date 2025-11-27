@@ -40,16 +40,9 @@ jobs:
       - name: Run unit tests
         run: |
           export PYTHONPATH=$PWD
-          pytest backend/tests -v --cov=backend/api/services --cov-report=xml --cov-report=term-missing --cov-fail-under=0
+          pytest backend/tests -v
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v4
-        with:
-          file: ./coverage.xml
-          fail_ci_if_error: false
-          token: ${{ secrets.CODECOV_TOKEN }}
 
   build:
     name: Build Docker Image

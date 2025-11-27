@@ -1,0 +1,184 @@
+'use client';
+
+export const dynamic = 'force-dynamic';
+
+import { useQuery } from '@tanstack/react-query';
+import { fetchCatalogs, fetchHighlights } from '@/lib/api/ott';
+import { Play } from 'lucide-react';
+import Link from 'next/link';
+
+export default function HomePage() {
+  const { data: catalogs, isLoading: catalogsLoading } = useQuery({
+    queryKey: ['catalogs'],
+    queryFn: fetchCatalogs,
+  });
+
+  const { data: highlights, isLoading: highlightsLoading } = useQuery({
+    queryKey: ['highlights'],
+    queryFn: () => fetchHighlights(20, 0.8),
+  });
+
+  if (catalogsLoading) {
+    return (
+      <div className="min-h-screen bg-gray-900 flex items-center justify-center">
+        <div className="text-white">Loading...</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-900">
+      {/* Hero Banner */}
+      <section className="relative h-[70vh] bg-gradient-to-b from-gray-900 via-gray-900 to-gray-900/0">
+        <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/40 to-transparent" />
+
+        {/* Background image - placeholder */}
+        <div className="absolute inset-0 bg-gradient-to-br from-purple-900/20 to-blue-900/20" />
+
+        <div className="relative h-full flex flex-col justify-center px-8 md:px-16 max-w-7xl">
+          <h1 className="text-5xl md:text-7xl font-bold text-white mb-4">
+            PokerVOD
+          </h1>
+          <p className="text-xl md:text-2xl text-gray-300 mb-2">
+            포커 영상 아카이브 플랫폼
+          </p>
+          <p className="text-lg text-gray-400 mb-8 max-w-2xl">
+            WSOP, 유럽 시리즈 등 주요 토너먼트 영상을 핸드 단위로 탐색하세요
+          </p>
+
+          <div className="flex gap-4">
+            <Link
+              href="/search"
+              className="flex items-center gap-2 bg-white text-black px-8 py-3 rounded-md font-semibold hover:bg-gray-200 transition"
+            >
+              <Play className="w-5 h-5" />
+              지금 탐색하기
+            </Link>
+            <Link
+              href="/highlights"
+              className="flex items-center gap-2 bg-gray-800/80 text-white px-8 py-3 rounded-md font-semibold hover:bg-gray-700 transition"
+            >
+              🔥 하이라이트
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Catalogs Section */}
+      <section className="px-8 md:px-16 pb-16">
+        <div className="max-w-7xl">
+          {catalogs && catalogs.length > 0 && (
+            <>
+              <h2 className="text-3xl font-bold text-white mb-6">카탈로그</h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
+                {catalogs.map((catalog) => (
+                  <Link
+                    key={catalog.id}
+                    href={`/catalogs/${catalog.id}`}
+                    className="group"
+                  >
+                    <div className="bg-gray-800 hover:bg-gray-750 rounded-lg p-6 transition-all duration-300 border border-gray-700 hover:border-gray-600">
+                      <h3 className="text-xl font-bold text-white mb-2 group-hover:text-blue-400 transition">
+                        {catalog.name}
+                      </h3>
+                      {catalog.description && (
+                        <p className="text-sm text-gray-400 mb-4">
+                          {catalog.description}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-gray-500">
+                          {catalog.tournament_count} tournaments
+                        </span>
+                        <span className="text-blue-400 group-hover:translate-x-1 transition-transform">
+                          →
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </>
+          )}
+
+          {/* Recent Highlights */}
+          {!highlightsLoading && highlights && highlights.length > 0 && (
+            <div className="mb-12">
+              <div className="flex items-center justify-between mb-6">
+                <h2 className="text-3xl font-bold text-white">
+                  🔥 최근 하이라이트
+                </h2>
+                <Link
+                  href="/highlights"
+                  className="text-sm text-gray-400 hover:text-white transition"
+                >
+                  전체 보기 →
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                {highlights.slice(0, 8).map((hand) => (
+                  <Link
+                    key={hand.id}
+                    href={`/watch/${hand.file_id}?hand=${hand.hand_number}`}
+                    className="group"
+                  >
+                    <div className="bg-gray-800 hover:bg-gray-750 rounded-lg p-4 transition border border-gray-700 hover:border-yellow-500/50">
+                      <div className="flex items-start justify-between mb-2">
+                        <span className="text-yellow-400 text-sm font-semibold">
+                          ⭐ {hand.highlight_score.toFixed(2)}
+                        </span>
+                        <span className="text-xs text-gray-500">
+                          Hand #{hand.hand_number}
+                        </span>
+                      </div>
+
+                      {hand.winner && (
+                        <p className="text-white font-medium mb-1 truncate">
+                          {hand.winner} wins
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-1 text-xs text-gray-400 mb-2">
+                        {hand.pot_size_bb && (
+                          <span className="bg-gray-700 px-2 py-1 rounded">
+                            {Math.round(hand.pot_size_bb)} BB
+                          </span>
+                        )}
+                        {hand.is_all_in && (
+                          <span className="bg-red-900/50 px-2 py-1 rounded">
+                            All-in
+                          </span>
+                        )}
+                        {hand.is_showdown && (
+                          <span className="bg-blue-900/50 px-2 py-1 rounded">
+                            Showdown
+                          </span>
+                        )}
+                      </div>
+
+                      {hand.players.length > 0 && (
+                        <p className="text-xs text-gray-500 truncate">
+                          {hand.players.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Empty state */}
+          {catalogs && catalogs.length === 0 && (
+            <div className="text-center py-16">
+              <p className="text-gray-400 text-lg">
+                아직 등록된 카탈로그가 없습니다.
+              </p>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

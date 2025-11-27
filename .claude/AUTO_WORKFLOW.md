@@ -776,10 +776,164 @@ PR 리뷰 + 머지 + 문서 업데이트 요청 보고
 
 ---
 
+## 4.5 📋 기획 에이전트 (Planning Phase)
+
+### 기획 단계 에이전트 목록
+
+| 에이전트 | 역할 | 자동 트리거 조건 |
+|----------|------|-----------------|
+| **`Plan`** | 코드베이스 탐색 + 구현 계획 수립 | "계획 세워줘", "어떻게 구현할지" |
+| **`Explore`** | 빠른 코드베이스 탐색 및 이해 | "코드 찾아줘", "구조 파악" |
+| **`architect-reviewer`** | 아키텍처 일관성 및 패턴 검토 | 대규모 구조 변경, SOLID 원칙 |
+| **`task-decomposition-expert`** | 복잡한 목표를 세부 작업으로 분해 | 멀티 이슈 요청 |
+| **`taskmanager-planner`** | 구조화된 작업 계획 및 마일스톤 | 프로젝트/스프린트 계획 |
+| **`seq-engineer`** | 순차적 사고 기반 단계별 분석 | 복잡한 문제 분해, 멀티 스텝 계획 |
+| **`context-manager`** | 멀티 에이전트 컨텍스트 관리 | 장기 작업, 세션 간 컨텍스트 유지 |
+| **`prompt-engineer`** | LLM 프롬프트 최적화 | AI 기능 구축, 에이전트 성능 개선 |
+
+### 기획 워크플로우
+
+```
+[사용자 요청]
+"새로운 기능 구현해줘" / "이 시스템 설계해줘"
+    │
+    ▼
+[1단계: Explore 에이전트]
+  코드베이스 구조 파악
+  - 기존 패턴 분석
+  - 관련 파일 탐색
+  - 의존성 파악
+    │
+    ▼
+[2단계: Plan 에이전트]
+  구현 계획 수립
+  - 변경 범위 정의
+  - 구현 순서 결정
+  - 리스크 식별
+    │
+    ▼
+[3단계: architect-reviewer] (대규모 변경 시)
+  아키텍처 검토
+  - SOLID 원칙 준수
+  - 기존 패턴 일관성
+  - 확장성/유지보수성
+    │
+    ▼
+[4단계: task-decomposition-expert]
+  작업 분해
+  - 세부 태스크 생성
+  - 에이전트 할당
+  - 의존성 정의
+    │
+    ▼
+[구현 단계로 이동]
+```
+
+### 기획 에이전트 프롬프트 템플릿
+
+#### Plan 에이전트
+```
+## 구현 계획 수립
+
+### 요청 내용
+{사용자_요청}
+
+### 분석 항목
+1. 기존 코드베이스 구조 분석
+2. 영향 받는 파일/모듈 식별
+3. 필요한 변경 사항 목록화
+4. 구현 순서 및 우선순위 결정
+5. 리스크 및 의존성 파악
+
+### 출력 형식
+- 변경 파일 목록
+- 구현 단계 (Phase 1, 2, 3...)
+- 예상 에이전트 할당
+- 검증 기준
+
+### 보호된 파일 (수정 금지)
+- CLAUDE.md, .claude/**, pyproject.toml, .env*
+```
+
+#### architect-reviewer 에이전트
+```
+## 아키텍처 리뷰
+
+### 리뷰 대상
+{변경_범위}
+
+### 검토 항목
+1. SOLID 원칙 준수
+   - Single Responsibility
+   - Open/Closed
+   - Liskov Substitution
+   - Interface Segregation
+   - Dependency Inversion
+
+2. 기존 패턴 일관성
+   - 싱글톤 패턴 (Thread-safe)
+   - 서비스 레이어 구조
+   - 에러 처리 방식
+
+3. 확장성/유지보수성
+   - 모듈 결합도
+   - 테스트 용이성
+   - 문서화 수준
+
+### 출력 형식
+- 승인/조건부 승인/거부
+- 개선 권고 사항
+- 필수 수정 항목
+```
+
+#### task-decomposition-expert 에이전트
+```
+## 작업 분해
+
+### 목표
+{기능_목표}
+
+### 분해 기준
+1. 독립적으로 테스트 가능한 단위
+2. 단일 에이전트가 완료 가능한 범위
+3. 명확한 완료 기준 존재
+
+### 출력 형식
+- 태스크 ID: TASK-001
+- 설명: {작업_설명}
+- 담당: {에이전트명}
+- 의존성: [TASK-000]
+- 완료 기준: {검증_방법}
+- 예상 파일: {변경_파일}
+```
+
+### 기획 → 구현 전환 조건
+
+| 조건 | 필수 여부 | 검증 방법 |
+|------|----------|----------|
+| 코드베이스 분석 완료 | ✅ 필수 | Explore 에이전트 리포트 |
+| 구현 계획 수립 | ✅ 필수 | Plan 에이전트 출력 |
+| 아키텍처 승인 | ⚠️ 대규모 변경 시 | architect-reviewer 승인 |
+| 작업 분해 완료 | ✅ 필수 | task-decomposition 출력 |
+| 사용자 승인 | ⚠️ 선택 | 명시적 승인 |
+
+### 기획 자동 트리거 키워드
+
+```
+[기획 모드 진입 키워드]
+- "설계해줘", "계획 세워줘", "어떻게 구현"
+- "아키텍처 검토", "구조 분석"
+- "작업 분해", "태스크 나눠줘"
+- "plan", "design", "architecture"
+```
+
+---
+
 ## 5. 관련 에이전트
 
 | 단계 | 에이전트 | 자동 실행 조건 |
 |------|---------|---------------|
+| **기획** | **`Plan`, `Explore`, `architect-reviewer`** | **새 기능 요청, 대규모 변경** |
 | 분해 | `task-decomposition-expert` | 복잡한 멀티 이슈 요청 |
 | 계획 | `context-manager` | 장기 작업, 컨텍스트 유지 필요 |
 | 구현 | `frontend-developer`, `backend-architect`, `deployment-engineer` | 이슈 타입에 따라 |
@@ -1748,3 +1902,157 @@ gh pr merge {PR번호} --squash
 | 로컬 서버 시작 | ✅ 완전 자동 | 없음 |
 | **최종 검증** | ❌ | **✅ 사용자 직접 수행** |
 | 문서 업데이트 | ✅ 완전 자동 | 없음 |
+
+---
+
+## 15. 🔀 머지 충돌 방지 규칙 (v2.1)
+
+### 핵심 원칙
+**원격 저장소와 로컬을 항상 동기화하여 머지 충돌을 사전 방지**
+
+### 충돌 방지 체크리스트
+
+```
+[모든 작업 시작 전]
+    │
+    ▼
+[1단계: 원격 변경사항 확인]
+  git fetch origin
+  git status
+    │
+    ├─→ 로컬이 뒤처진 경우 → git pull --rebase origin main
+    └─→ 최신 상태 → 작업 시작
+```
+
+### 작업 전 필수 명령어
+
+```bash
+# 1. 원격 변경사항 가져오기
+git fetch origin
+
+# 2. 현재 상태 확인
+git status
+
+# 3. main 브랜치 최신화
+git checkout main
+git pull --rebase origin main
+
+# 4. 작업 브랜치 생성 (최신 main 기준)
+git checkout -b feature/xxx
+```
+
+### 충돌 발생 시 해결 방법
+
+```
+[충돌 감지]
+    │
+    ▼
+[옵션 1: 원격 우선 (권장)]
+  git checkout --theirs {파일명}
+  git add {파일명}
+  git rebase --continue
+    │
+    ▼
+[옵션 2: 로컬 우선]
+  git checkout --ours {파일명}
+  git add {파일명}
+  git rebase --continue
+    │
+    ▼
+[옵션 3: 수동 병합]
+  - 충돌 파일 직접 편집
+  - <<<<<<< HEAD 마커 제거
+  - git add {파일명}
+  - git rebase --continue
+```
+
+### 자동화된 충돌 방지
+
+**github-engineer 에이전트 프롬프트에 포함:**
+
+```
+## 머지 충돌 방지 필수 단계
+
+### 작업 전
+1. git fetch origin
+2. git pull --rebase origin main (main 브랜치일 때)
+3. 충돌 가능성 확인: git log --oneline origin/main..HEAD
+
+### PR 생성 전
+1. 최신 main과 동기화
+   git fetch origin
+   git rebase origin/main
+2. 충돌 발생 시 해결 후 진행
+
+### 머지 전
+1. 충돌 여부 확인: gh pr view {PR번호} --json mergeable
+2. mergeable: false인 경우 → rebase 후 재푸시
+```
+
+### 보호된 파일 충돌 처리
+
+| 파일 | 충돌 시 처리 방법 |
+|------|-----------------|
+| `CLAUDE.md` | 항상 원격(--theirs) 우선 |
+| `.claude/**` | 항상 원격(--theirs) 우선 |
+| `pyproject.toml` | 수동 병합 후 사용자 확인 |
+| `.env*` | 로컬 유지, 원격과 별도 관리 |
+
+### 충돌 방지 워크플로우
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                   충돌 방지 워크플로우                         │
+└─────────────────────────────────────────────────────────────┘
+
+[작업 시작]
+    │
+    ▼
+[git fetch + pull --rebase]
+    │
+    ▼
+[브랜치 생성 + 작업]
+    │
+    ▼
+[PR 생성 전: rebase origin/main]
+    │
+    ├─→ ✅ 충돌 없음 → PR 생성
+    │
+    └─→ ❌ 충돌 발생
+           │
+           ▼
+       [충돌 해결]
+         - 보호된 파일: --theirs
+         - 일반 파일: 수동 병합
+           │
+           ▼
+       [git rebase --continue]
+           │
+           ▼
+       [git push --force-with-lease]
+           │
+           ▼
+       [PR 생성]
+```
+
+### 자동 충돌 감지 스크립트
+
+```bash
+# .claude/scripts/check-conflicts.sh
+#!/bin/bash
+
+# 원격 변경사항 가져오기
+git fetch origin
+
+# 현재 브랜치와 main 비교
+CONFLICTS=$(git merge-tree $(git merge-base HEAD origin/main) HEAD origin/main | grep -c "<<<<<<")
+
+if [ "$CONFLICTS" -gt 0 ]; then
+    echo "⚠️ 충돌 감지: $CONFLICTS 개 파일"
+    echo "→ git rebase origin/main 실행 필요"
+    exit 1
+else
+    echo "✅ 충돌 없음"
+    exit 0
+fi
+```

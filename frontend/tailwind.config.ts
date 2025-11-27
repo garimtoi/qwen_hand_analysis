@@ -51,6 +51,17 @@ const config: Config = {
           DEFAULT: 'hsl(var(--card))',
           foreground: 'hsl(var(--card-foreground))',
         },
+        gray: {
+          650: '#4a5568',
+          750: '#2d3748',
+          850: '#1a1d29',
+        },
+        netflix: {
+          black: '#141414',
+          dark: '#181818',
+          gray: '#2f2f2f',
+          red: '#e50914',
+        },
       },
       borderRadius: {
         lg: 'var(--radius)',

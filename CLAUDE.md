@@ -3,7 +3,7 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 **Repository**: Poker Video Analyzer (Gemini-powered)
-**Version**: 0.7.1 (Long Video Analysis Support)
+**Version**: 0.8.0 (Long Video Analysis Support)
 **Server Port**: `7000`
 
 ---
@@ -21,15 +21,19 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
    service = get_gemini_service()
    ```
 
-2. **PHH v3.0 Schema**: Collection is `hands_phh` (NOT `hands`). Actions are PHH notation strings (NOT dicts).
+2. **Local-First Architecture**: 로컬 파일 기반 저장이 기본입니다. Firestore는 선택적 확장입니다.
+   - **Primary**: JSONL 파일 (`output/{video_id}/`)
+   - **Optional**: Firestore (클라우드 동기화 필요 시)
 
-3. **Dual Caching**: File URI cache (48h) + Context cache (75% cost reduction). Both layers required.
+3. **PHH v3.0 Schema**: 로컬/클라우드 모두 동일한 PHH 표준 스키마 사용.
 
-4. **Validation Pipeline**: PostProcessor auto-fixes 90% of errors. Never skip validation.
+4. **Dual Caching**: File URI cache (48h) + Context cache (75% cost reduction). Both layers required.
 
-5. **WebSocket Auto-Broadcast**: `JobService.update_progress()` broadcasts automatically. No separate broadcast logic needed.
+5. **Validation Pipeline**: PostProcessor auto-fixes 90% of errors. Never skip validation.
 
-6. **Mock Firestore in Tests**: NEVER hit real Firestore. Always use `@patch` decorators.
+6. **WebSocket Auto-Broadcast**: `JobService.update_progress()` broadcasts automatically. No separate broadcast logic needed.
+
+7. **Tests are Local-Only**: 테스트는 로컬 파일과 mock만 사용. 외부 서비스 의존성 없음.
 
 ---
 
@@ -59,13 +63,27 @@ python scripts/analyze_gcs_to_firestore.py gs://bucket/video.mp4 --tournament-id
 
 # Analyze long video (10+ hours) - requires FFmpeg
 python scripts/analyze_long_video.py gs://bucket/10hour_video.mp4 --tournament-id WSOP2025 --day 1 --table 1
+
+# PostgreSQL migrations (OTT Platform)
+python deployment/db/run_migration.py  # Run full-text search migration
+python deployment/db/test_search.py    # Test search functionality
 ```
 
-### Environment Variables (Required)
+### Environment Variables
 ```bash
-GEMINI_API_KEY=your_key          # Required
-GCP_PROJECT_ID=your_project      # For Firestore
-GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json
+# Required
+GEMINI_API_KEY=your_key          # Gemini API 키 (필수)
+
+# Optional (Firestore/GCS 사용 시)
+GCP_PROJECT_ID=your_project      # GCP 프로젝트 (선택)
+GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json  # 서비스 계정 (선택)
+
+# PostgreSQL (OTT Platform)
+POSTGRES_HOST=localhost          # PostgreSQL 호스트
+POSTGRES_PORT=5432               # PostgreSQL 포트
+POSTGRES_DB=pokervod             # 데이터베이스 이름
+POSTGRES_USER=postgres           # 사용자명
+POSTGRES_PASSWORD=postgres       # 비밀번호
 ```
 
 ### Windows PYTHONPATH Fix
@@ -84,9 +102,11 @@ $env:PYTHONPATH = (Get-Location).Path
 | `backend/api/services/gemini_service.py` | Gemini API wrapper with dual caching |
 | `backend/api/services/job_service.py` | Job state + WebSocket broadcasting |
 | `backend/api/services/long_video_analyzer.py` | 10+ hour video analysis (chunking) |
+| `backend/api/services/search_service.py` | PostgreSQL full-text search engine |
 | `backend/storage/firestore_writer.py` | PHH v3.0 Firestore storage |
 | `backend/validation/post_processor.py` | Auto-fix validation errors |
 | `backend/prompts/master_prompt.py` | V1/V2/V3 prompts (V3 recommended) |
+| `backend/api/routes/ott.py` | OTT Platform API routes (search, catalog, etc) |
 
 ---
 
@@ -113,28 +133,31 @@ def get_service() -> ServiceClass:
 
 **Core Services**:
 - `GeminiService`: Gemini API + dual caching (file URI + context)
-- `JobService`: In-memory state + Firestore dual-write + WebSocket broadcast
+- `JobService`: In-memory state + WebSocket broadcast
 - `FileCacheService`: 48h TTL file URI cache
 - `ContextCacheService`: 75% cost reduction via Gemini context cache
-- `FirestoreService`: Firestore CRUD with retry logic
+- `LocalStorage`: JSONL 파일 기반 저장 (Primary)
+- `FirestoreService`: Firestore CRUD (Optional - 클라우드 동기화)
 - `LongVideoAnalyzer`: 10+ hour video chunking + deduplication
 
-### Data Flow (GCS → Gemini → Firestore)
+### Data Flow (Local-First Architecture)
 
 ```
-1. VIDEO INPUT: GCS URI or local file path
+1. VIDEO INPUT: 로컬 파일 또는 GCS URI
 2. CACHE CHECK: FileCacheService (48h TTL)
 3. GEMINI: Upload → Context cache → V2/V3 prompt → JSON parse
 4. VALIDATION: CardFormat → Timestamp → Completeness → Consistency → PostProcessor
-5. STORAGE: FirestoreWriter → videos/{id} + hands_phh/{id}
+5. STORAGE:
+   - PRIMARY: JSONL 파일 → output/{video_id}/ (로컬)
+   - OPTIONAL: Firestore → videos/{id} + hands_phh/{id} (클라우드)
 6. BROADCAST: WebSocket progress updates to connected clients
 ```
 
 ### PHH v3.0 Schema
 
-**Firestore Collections**:
-- `videos/{video_id}` - Video metadata, blind structure, stats
-- `hands_phh/{hand_id}` - PHH Standard format (flat, no subcollections)
+**Storage Locations**:
+- **Local (Primary)**: `output/{video_id}/` - JSONL 파일들
+- **Cloud (Optional)**: Firestore `videos/{video_id}` + `hands_phh/{hand_id}`
 
 **PHH Action Notation**:
 - `"d dh p1 Ac2d"` = Deal hole cards to player 1
@@ -166,20 +189,19 @@ def get_service() -> ServiceClass:
        yield
    ```
 
-2. **Mock Firestore** (NEVER hit real Firestore):
+2. **Tests are Local-Only**: 외부 서비스(Firestore, GCS) 의존성 없이 테스트:
    ```python
-   @patch('backend.api.services.job_service.get_firestore_service')
-   def test_function(mock_fs):
-       # Test logic
+   # Mock 사용 또는 로컬 파일만 테스트
+   def test_function():
+       # 로컬 JSONL 저장/읽기 테스트
+       pass
    ```
 
-3. **Patch where used, not where defined**:
+3. **Mock External Services** (필요 시):
    ```python
-   # ❌ BAD
-   @patch('backend.api.services.firestore_service.firestore.Client')
-
-   # ✅ GOOD (if lazy-loaded in another module)
    @patch('backend.api.services.job_service.get_firestore_service')
+   def test_with_mock(mock_fs):
+       # Firestore 관련 로직 테스트
    ```
 
 ---
@@ -291,3 +313,33 @@ strategy:
 - API Docs: http://localhost:7000/docs
 - PRDs: `tasks/prds/`
 - Task Lists: `tasks/`
+
+## OTT Platform (PokerVOD)
+
+### 디자인 레퍼런스
+- **WSOP TV Prototype**: https://garimto81.github.io/wsoptv/
+- **디자인 가이드**: `docs/DOCS.md` (OTT Platform Design Guide 섹션)
+
+### 핵심 디자인 컨셉
+| 요소 | 스타일 |
+|------|--------|
+| 배경색 | `#141414` (Netflix Dark) |
+| 브랜드 강조 | `#e50914` (WSOP Red) |
+| 승률 표시 | `#22c55e` (Green) |
+| All-In 태그 | `#dc2626` (Red) |
+
+### OTT 카테고리 구조
+| 카테고리 | 아이콘 | 설명 |
+|----------|--------|------|
+| Legendary Heads-Up | 🏆 | 전설적 1:1 대결 |
+| High Stakes Cash Games | 💰 | 고액 캐시 게임 |
+| WSOP Highlights | ⭐ | 연도별 하이라이트 |
+| The Vault | 🗄️ | 50년 포커 역사 아카이브 |
+| All-In Action | 💥 | 올인 핸드 모음 |
+| Epic Showdowns | 🃏 | 쇼다운 명장면 |
+
+### 포커 특화 UI 컴포넌트
+- **Skip to Action**: Pre-flop → Flop → Turn → River 버튼
+- **Hand Timeline**: 타임라인 마커 (하이라이트/올인 표시)
+- **Odds Overlay**: 실시간 승률 표시
+- **Hole Cards Display**: 홀 카드 시각화

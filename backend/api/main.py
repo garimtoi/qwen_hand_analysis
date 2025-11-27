@@ -16,8 +16,9 @@ from dotenv import load_dotenv
 load_dotenv()
 
 # Import routes
-from backend.api.routes import analyze, hands, videos, firestore, queue
+from backend.api.routes import analyze, hands, videos, firestore, queue, ott, streaming
 from backend.api.websockets import progress
+from backend.api.database import init_db, close_db
 
 # Lifespan context manager for startup/shutdown events
 @asynccontextmanager
@@ -31,17 +32,25 @@ async def lifespan(app: FastAPI):
     print(f"[*] Gemini API Key: {gemini_key_status}")
     print(f"[*] GCP Project: {os.getenv('GCP_PROJECT_ID', 'Not Set')}")
 
+    # Initialize OTT database
+    try:
+        await init_db()
+        print("[*] OTT Database initialized")
+    except Exception as e:
+        print(f"[!] OTT Database initialization failed: {e}")
+
     yield
 
     # Shutdown
     print("[*] Shutting down Poker Video Analysis API...")
+    await close_db()
 
 
 # Create FastAPI app
 app = FastAPI(
     title="Poker Video Analysis API",
     description="AI-powered poker tournament video analysis using Gemini 2.5 Flash + GCS Video Management (PRD-0002)",
-    version="0.3.0",  # PRD-0002: GCS Video Management
+    version="0.4.0",  # OTT Platform Integration
     lifespan=lifespan
 )
 
@@ -72,7 +81,7 @@ async def root():
         # Fallback to JSON response if UI not found
         return {
             "service": "Poker Video Analysis API",
-            "version": "0.2.0",
+            "version": "0.4.0",
             "status": "running",
             "endpoints": {
                 "web_ui": "/",
@@ -82,7 +91,10 @@ async def root():
                 "batch_analyze": "POST /api/analyze/batch",
                 "jobs": "GET /api/jobs/{job_id}",
                 "hands": "GET /api/hands/{video_id}",
-                "websocket": "WS /ws/progress/{job_id}"
+                "websocket": "WS /ws/progress/{job_id}",
+                "ott_catalogs": "GET /ott/catalogs",
+                "ott_highlights": "GET /ott/highlights",
+                "ott_players": "GET /ott/players"
             }
         }
 
@@ -104,6 +116,8 @@ app.include_router(videos.router, prefix="/api", tags=["Videos"])
 app.include_router(firestore.router, prefix="/api", tags=["Firestore"])
 app.include_router(queue.router, tags=["Queue"])  # PRD-0002: GCS Video Management
 app.include_router(progress.router, prefix="/ws", tags=["WebSocket"])
+app.include_router(ott.router, tags=["OTT"])  # OTT Platform APIs
+app.include_router(streaming.router, tags=["Streaming"])  # HLS Streaming APIs
 
 
 if __name__ == "__main__":
@@ -111,6 +125,6 @@ if __name__ == "__main__":
     uvicorn.run(
         "backend.api.main:app",
         host="0.0.0.0",
-        port=7000,
+        port=5000,
         reload=True
     )

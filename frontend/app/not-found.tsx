@@ -1,3 +1,5 @@
+'use client'
+
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -44,13 +46,13 @@ export default function NotFound() {
             <p className="text-xs text-muted-foreground mb-3">자주 찾는 페이지</p>
             <div className="flex flex-col gap-2 text-sm">
               <Link href="/videos" className="text-primary hover:underline">
-                📹 GCS 영상 목록
+                GCS 영상 목록
               </Link>
               <Link href="/dashboard" className="text-primary hover:underline">
-                📊 대시보드
+                대시보드
               </Link>
               <Link href="/queue" className="text-primary hover:underline">
-                🔄 배치 분석 큐
+                배치 분석 큐
               </Link>
             </div>
           </div>

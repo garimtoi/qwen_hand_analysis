@@ -1,0 +1,15 @@
+12:34:42 [INFO] ======================================================================
+12:34:42 [INFO] Full 10-Hour GCS Video Analysis
+12:34:42 [INFO] ======================================================================
+12:34:42 [INFO] Video: gs://wsop-archive-raw/WSOP 2025 Main Event Day 1B & $100K PLO Final Table.mp4
+12:34:42 [INFO] Chunk: 30min + 120s overlap
+12:34:42 [INFO] Log file: D:\AI\claude01\qwen_hand_analysis\analysis_log.txt
+12:34:42 [INFO] ======================================================================
+12:34:42 [INFO] [1/6] GCS 영상 분석 시작 (다운로드 없음): gs://wsop-archive-raw/WSOP 2025 Main Event Day 1B & $100K PLO Final Table.mp4
+12:34:43 [WARNING] gsutil stat 실패: [WinError 2] 지정된 파일을 찾을 수 없습니다
+12:34:43 [WARNING] GCS 영상 길이 확인 실패 - 10시간으로 가정
+12:34:43 [INFO] [2/6] 영상 길이: 10.0시간 (36000초)
+12:34:43 [INFO] [3/6] 20개 청크 생성 (시간 범위만, 파일 없음)
+12:34:43 [INFO] [4/6] REST API로 청크 분석 시작 (청크 간 5초 딜레이)
+12:34:43 [INFO] [1/20] 5% - 청크 1/20 분석 중...
+12:34:43 [INFO]     └─ 청크 1/20 분석 중... (Chunk(0: 0s ~ 1920s))

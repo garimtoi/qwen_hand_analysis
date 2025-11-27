@@ -1799,3 +1799,98 @@ JSON: [{"hand": 1, "start_sec": 0, "end_sec": 45}, ...]
 **Last Updated**: 2025-01-26
 **For detailed development guide, see**: [CLAUDE.md](./CLAUDE.md)
 **For quick start, see**: [README.md](./README.md)
+
+---
+
+## OTT Platform Design Guide (PokerVOD)
+
+### Design Reference
+
+- **WSOP TV Prototype**: https://garimto81.github.io/wsoptv/
+
+### Color Schema
+
+#### Primary Colors
+
+| Usage | Color Name | HEX | Tailwind |
+|-------|-----------|-----|----------|
+| Background (Primary) | Black | `#000000` | `bg-black` |
+| Background (Secondary) | Charcoal | `#141414` | `bg-[#141414]` |
+| Background (Tertiary) | Dark Gray | `#181818` | `bg-[#181818]` |
+| Card Background | Gray 800 | `#222222` | `bg-gray-800` |
+
+#### Brand Colors
+
+| Usage | Color Name | HEX | Tailwind |
+|-------|-----------|-----|----------|
+| Brand Accent | WSOP Red | `#e50914` | `bg-red-600` |
+| Hover State | WSOP Red Light | `#ff1a1a` | `hover:bg-red-500` |
+| Play Button | White | `#ffffff` | `bg-white text-black` |
+
+#### Accent Colors
+
+| Usage | Color Name | HEX | Tailwind |
+|-------|-----------|-----|----------|
+| Win Rate Display | Green | `#22c55e` | `text-green-500` |
+| Highlight | Yellow | `#eab308` | `text-yellow-500` |
+| All-In Tag | Red | `#dc2626` | `bg-red-600` |
+| Showdown Tag | Blue | `#2563eb` | `bg-blue-600` |
+| Bluff Tag | Purple | `#9333ea` | `bg-purple-600` |
+
+### Content Categories
+
+| Category | Icon | Description | Sort By |
+|----------|------|-------------|---------|
+| **Legendary Heads-Up** | 🏆 | Epic 1:1 battles | highlight_score DESC |
+| **High Stakes Cash Games** | 💰 | High stakes cash games | pot_size_bb DESC |
+| **WSOP Highlights** | ⭐ | Yearly WSOP highlights | year DESC |
+| **The Vault** | 🗄️ | 50 years poker archive | year ASC |
+| **All-In Action** | 💥 | All-in hand collection | is_all_in = true |
+| **Epic Showdowns** | 🃏 | Showdown highlights | is_showdown = true |
+| **Big Pots** | 💵 | Large pots (100BB+) | pot_size_bb > 100 |
+
+### Tag System
+
+```typescript
+type HandTag =
+  | 'bluff'        // Bluff success/fail
+  | 'hero_call'    // Hero call
+  | 'bad_beat'     // Bad beat
+  | 'cooler'       // Cooler situation
+  | 'river_raise'  // River raise
+  | 'squeeze'      // Squeeze play
+  | 'slow_play'    // Slow play
+  | 'over_bet'     // Overbet
+  | 'check_raise'  // Check-raise
+  | 'soul_read';   // Soul read
+```
+
+### Poker-Specific UI Components
+
+#### Skip to Action
+Pre-flop → Flop → Turn → River navigation buttons
+
+#### Hand Timeline
+Timeline markers with highlight/all-in indication
+- Highlight marker: `#eab308` (Yellow)
+- Normal marker: `#22c55e` (Green)
+- All-in marker: `#dc2626` (Red)
+
+#### Odds Overlay
+Real-time win probability display
+
+#### Hole Cards Display
+Card suit colors:
+- Spades: `#1a1a1a` (Black)
+- Hearts: `#dc2626` (Red)
+- Diamonds: `#2563eb` (Blue)
+- Clubs: `#22c55e` (Green)
+
+### Responsive Breakpoints
+
+| Name | Min Width | Card Columns |
+|------|-----------|--------------|
+| Mobile | 0px | 1-2 |
+| Tablet | 768px | 3-4 |
+| Desktop | 1024px | 4-5 |
+| Large | 1280px | 5-6 |

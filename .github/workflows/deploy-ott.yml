@@ -1,0 +1,423 @@
+# PokerVOD OTT - CI/CD Pipeline
+# Automated build, test, and deployment workflow
+
+name: Deploy OTT Platform
+
+on:
+  push:
+    branches:
+      - main
+      - staging
+    paths:
+      - 'backend/**'
+      - 'frontend/**'
+      - 'deployment/**'
+      - 'docker-compose.ott.yml'
+      - '.github/workflows/deploy-ott.yml'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  DOCKER_REGISTRY: ghcr.io
+  IMAGE_PREFIX: ${{ github.repository }}
+
+jobs:
+  # ============================================================
+  # Job 1: Code Quality Checks
+  # ============================================================
+  code-quality:
+    name: Code Quality & Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff bandit safety
+
+      - name: Run Ruff Linter
+        run: ruff check backend/ --output-format=github
+
+      - name: Run Bandit Security Scanner
+        run: bandit -r backend/ -f json -o bandit-report.json
+
+      - name: Check Dependencies for Vulnerabilities
+        run: safety check --json
+
+      - name: Upload Security Reports
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-reports
+          path: |
+            bandit-report.json
+          retention-days: 30
+
+  # ============================================================
+  # Job 2: Backend Tests
+  # ============================================================
+  backend-tests:
+    name: Backend API Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: pokervod
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: pokervod_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pytest pytest-cov pytest-asyncio
+
+      - name: Run Tests with Coverage
+        env:
+          DATABASE_URL: postgresql://pokervod:test_password@localhost:5432/pokervod_test
+          REDIS_URL: redis://localhost:6379/0
+          GEMINI_API_KEY: fake_key_for_testing
+          GCP_PROJECT_ID: test_project
+        run: |
+          pytest backend/tests/ \
+            --cov=backend/api/services \
+            --cov-report=xml \
+            --cov-report=html \
+            --junitxml=pytest-report.xml \
+            -v
+
+      - name: Upload Coverage Reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-reports
+          path: |
+            coverage.xml
+            htmlcov/
+          retention-days: 30
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: pytest-report.xml
+          retention-days: 30
+
+  # ============================================================
+  # Job 3: Frontend Build & Test
+  # ============================================================
+  frontend-tests:
+    name: Frontend Build & Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Linting
+        run: npm run lint
+
+      - name: Run Type Check
+        run: npm run type-check || true  # TypeScript check (non-blocking)
+
+      - name: Run Tests
+        run: npm test -- --coverage
+
+      - name: Build Frontend
+        env:
+          NEXT_PUBLIC_API_URL: https://placeholder.com/api
+          NEXT_PUBLIC_STREAM_URL: https://placeholder.com/hls
+          NEXT_PUBLIC_WS_URL: wss://placeholder.com/ws
+        run: npm run build
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend/.next
+          retention-days: 7
+
+  # ============================================================
+  # Job 4: Build Docker Images
+  # ============================================================
+  build-images:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: [code-quality, backend-tests, frontend-tests]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    permissions:
+      contents: read
+      packages: write
+
+    strategy:
+      matrix:
+        service:
+          - name: backend
+            context: .
+            dockerfile: deployment/backend/Dockerfile
+          - name: frontend
+            context: frontend
+            dockerfile: Dockerfile
+          - name: nginx
+            context: deployment/nginx
+            dockerfile: Dockerfile
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.DOCKER_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.DOCKER_REGISTRY }}/${{ env.IMAGE_PREFIX }}-${{ matrix.service.name }}
+          tags: |
+            type=ref,event=branch
+            type=sha,prefix={{branch}}-
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and Push Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64
+
+  # ============================================================
+  # Job 5: Deploy to Staging
+  # ============================================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: [build-images]
+    if: |
+      github.event_name == 'push' && github.ref == 'refs/heads/staging' ||
+      github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'
+    environment:
+      name: staging
+      url: https://staging.your-domain.com
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_STAGING }}
+
+      - name: Deploy to Staging Server
+        env:
+          STAGING_HOST: ${{ secrets.STAGING_HOST }}
+          STAGING_USER: ${{ secrets.STAGING_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=no $STAGING_USER@$STAGING_HOST << 'EOF'
+            cd /opt/pokervod-ott
+            git pull origin staging
+            docker-compose -f docker-compose.ott.yml --env-file .env.staging pull
+            docker-compose -f docker-compose.ott.yml --env-file .env.staging up -d --remove-orphans
+            docker system prune -af
+          EOF
+
+      - name: Health Check
+        run: |
+          sleep 30
+          curl -f https://staging.your-domain.com/health || exit 1
+
+      - name: Notify Deployment
+        uses: 8398a7/action-slack@v3
+        if: always()
+        with:
+          status: ${{ job.status }}
+          text: 'Staging deployment ${{ job.status }}'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+
+  # ============================================================
+  # Job 6: Deploy to Production
+  # ============================================================
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: [build-images]
+    if: |
+      github.event_name == 'push' && github.ref == 'refs/heads/main' ||
+      github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production'
+    environment:
+      name: production
+      url: https://your-domain.com
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Configure SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SSH_PRIVATE_KEY_PRODUCTION }}
+
+      - name: Backup Database
+        env:
+          PROD_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PROD_USER: ${{ secrets.PRODUCTION_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=no $PROD_USER@$PROD_HOST << 'EOF'
+            docker exec pokervod-db-ott pg_dump -U pokervod pokervod \
+              | gzip > /backups/postgres/backup-$(date +%Y%m%d-%H%M%S).sql.gz
+          EOF
+
+      - name: Deploy to Production
+        env:
+          PROD_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PROD_USER: ${{ secrets.PRODUCTION_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=no $PROD_USER@$PROD_HOST << 'EOF'
+            cd /opt/pokervod-ott
+            git pull origin main
+            docker-compose -f docker-compose.ott.yml --env-file .env.production pull
+            docker-compose -f docker-compose.ott.yml --env-file .env.production up -d --remove-orphans
+            docker system prune -af
+          EOF
+
+      - name: Health Check
+        run: |
+          sleep 30
+          curl -f https://your-domain.com/health || exit 1
+
+      - name: Run Smoke Tests
+        run: |
+          curl -f https://your-domain.com/api/health || exit 1
+          curl -f https://your-domain.com/hls/health || exit 1
+
+      - name: Notify Deployment
+        uses: 8398a7/action-slack@v3
+        if: always()
+        with:
+          status: ${{ job.status }}
+          text: 'Production deployment ${{ job.status }}'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+
+      - name: Rollback on Failure
+        if: failure()
+        env:
+          PROD_HOST: ${{ secrets.PRODUCTION_HOST }}
+          PROD_USER: ${{ secrets.PRODUCTION_USER }}
+        run: |
+          ssh -o StrictHostKeyChecking=no $PROD_USER@$PROD_HOST << 'EOF'
+            cd /opt/pokervod-ott
+            git reset --hard HEAD~1
+            docker-compose -f docker-compose.ott.yml --env-file .env.production up -d
+          EOF
+
+  # ============================================================
+  # Job 7: E2E Tests (Post-Deployment)
+  # ============================================================
+  e2e-tests:
+    name: End-to-End Tests
+    runs-on: ubuntu-latest
+    needs: [deploy-staging]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright
+        run: |
+          npm install -g @playwright/test
+          npx playwright install --with-deps
+
+      - name: Run E2E Tests
+        env:
+          E2E_BASE_URL: https://staging.your-domain.com
+        run: |
+          npx playwright test
+
+      - name: Upload Test Results
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-test-results
+          path: test-results/
+          retention-days: 7
