@@ -159,29 +159,36 @@ def analyze_and_save_to_firestore(
         }
     )
 
-    # 5.2. 핸드 데이터 저장
-    print(f"      [5.2/6] Saving {len(hands)} hands...")
-    for i, hand in enumerate(hands, 1):
-        # Vector Search: MAM 팀이 나중에 Vertex AI로 구현
-        # 지금은 summary/embedding을 None으로 저장
-        summary = None
-        embedding = None
+    # 5.2. 핸드 데이터 저장 (PHH v3.0 format)
+    print(f"      [5.2/6] Saving {len(hands)} hands (PHH format)...")
 
-        writer.save_hand(
-            hand=hand,
-            big_blind=big_blind,
-            summary=summary,
-            embedding=embedding
+    blind_structure = {
+        'small_blind': small_blind,
+        'big_blind': big_blind,
+        'ante': ante
+    }
+
+    for i, hand in enumerate(hands, 1):
+        # Convert Hand object to dict if needed
+        hand_dict = hand.model_dump() if hasattr(hand, 'model_dump') else hand
+
+        # Save with PHH format
+        writer.save_hand_phh(
+            hand_dict=hand_dict,
+            video_id=video_id,
+            blind_structure=blind_structure
         )
 
         if i % 5 == 0 or i == len(hands):
-            print(f"            Progress: {i}/{len(hands)} hands saved")
+            print(f"            Progress: {i}/{len(hands)} hands saved (PHH)")
 
     # 5.3. 통계 업데이트
     print("      [5.3/6] Updating video statistics...")
-    writer.update_video_stats(video_id, hands)
+    # NOTE: PHH migration - stats are in video metadata already
+    # writer.update_video_stats(video_id, hands)  # Method removed in PHH migration
+    print(f"      [OK] Stats already in video metadata")
 
-    print(f"      [OK] All data saved to Firestore!")
+    print(f"      [OK] All data saved to Firestore (PHH v3.0)!")
 
     # === Phase 6: 로컬 JSONL 저장 (Optional) ===
     if save_local_jsonl:
