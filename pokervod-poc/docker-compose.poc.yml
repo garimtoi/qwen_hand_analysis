@@ -1,0 +1,59 @@
+# PokerVOD POC - Docker Compose
+# Issue #14: Jellyfin Docker 설치 및 NAS 마운트
+#
+# 사용법:
+#   docker-compose -f docker-compose.poc.yml up -d
+#   http://localhost:8096 접속
+#
+# NAS 마운트 참고:
+#   Windows: Docker Desktop > Settings > Resources > File Sharing에서
+#            네트워크 드라이브 추가 필요
+
+version: '3.8'
+
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: pokervod-poc
+    ports:
+      - "8096:8096"      # Web UI
+      - "8920:8920"      # HTTPS (optional)
+      - "7359:7359/udp"  # Discovery (optional)
+    volumes:
+      # NAS 마운트 (Windows SMB)
+      # 방법 1: UNC 경로 직접 사용 (Docker Desktop 설정 필요)
+      # - //GGPWSOP/docker/GGPNAs/ARCHIVE:/media:ro
+
+      # 방법 2: 로컬 테스트용 (NAS 연결 전)
+      - ./test-media:/media:ro
+
+      # Jellyfin 설정 및 캐시
+      - ./jellyfin/config:/config
+      - ./jellyfin/cache:/cache
+    environment:
+      - TZ=Asia/Seoul
+      - JELLYFIN_PublishedServerUrl=http://localhost:8096
+    restart: unless-stopped
+    # 하드웨어 가속 (Intel QSV - Windows)
+    # devices:
+    #   - /dev/dri:/dev/dri
+
+  # 옵션: nginx-vod-module 테스트
+  nginx-vod:
+    image: kaltura/nginx-vod-module
+    container_name: pokervod-nginx
+    ports:
+      - "8080:80"
+    volumes:
+      # NAS 마운트
+      # - //GGPWSOP/docker/GGPNAs/ARCHIVE:/mnt/archive:ro
+      - ./test-media:/mnt/archive:ro
+      - ./nginx/cache:/var/cache/nginx
+    profiles:
+      - nginx  # docker-compose --profile nginx up
+    restart: unless-stopped
+
+# 네트워크 설정 (기본 bridge 사용)
+networks:
+  default:
+    name: pokervod-network

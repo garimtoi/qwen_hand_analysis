@@ -71,7 +71,8 @@
 
 **Infrastructure**:
 - Docker + docker-compose
-- GitHub Actions (CI/CD)
+- GitHub Actions (CI/CD) - Matrix parallel testing
+- PR-Agent (Groq Llama 3.3 70B - Free tier)
 - Nginx (Reverse proxy)
 
 ---
@@ -1093,9 +1094,94 @@ print(f"Cached cost: ${cached_cost:.4f}")
 
 ---
 
+## CI/CD Workflow v2.0
+
+### GitHub Actions Matrix
+
+3개 영역 병렬 테스트 실행:
+
+```yaml
+# .github/workflows/parallel-quality-gates.yml
+strategy:
+  matrix:
+    area: [frontend, backend, infra]
+  fail-fast: false
+  max-parallel: 3
+```
+
+**Workflow Files**:
+- `parallel-quality-gates.yml` - Matrix 병렬 테스트
+- `pr-agent.yml` - AI 코드 리뷰 (Groq)
+
+### PR-Agent AI Code Review
+
+**Model**: Groq Llama 3.3 70B (Free Tier)
+
+```bash
+# Setup
+1. Get API key: https://console.groq.com
+2. Add to GitHub Secrets:
+   gh secret set GROQ_API_KEY
+```
+
+**PR Commands**:
+| Command | Description |
+|---------|-------------|
+| `/review` | Run code review |
+| `/describe` | Auto-generate PR description |
+| `/improve` | Code improvement suggestions |
+| `/ask <question>` | Ask about PR |
+
+**Configuration**: `.pr_agent.toml`
+
+```toml
+[config]
+model = "groq/llama-3.3-70b-versatile"
+model_turbo = "groq/llama-3.1-8b-instant"
+max_model_tokens = 8000
+
+[pr_reviewer]
+enable_review_labels_security = true
+enable_review_labels_effort = true
+require_score_review = true
+```
+
+### Workflow v2.0 Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                    Workflow v2.0 Pipeline                    │
+└─────────────────────────────────────────────────────────────┘
+
+1. BRANCH CREATION (Parallel)
+   ├── feature/frontend-{task}
+   ├── feature/backend-{task}
+   └── feature/infra-{task}
+
+2. IMPLEMENTATION (3 Agents Parallel)
+   ├── frontend-developer agent
+   ├── backend-architect agent
+   └── deployment-engineer agent
+
+3. TEST & REVIEW
+   ├── GitHub Actions Matrix (Cloud)
+   ├── PR-Agent AI Review (Groq)
+   └── code-reviewer agent (Local)
+
+4. MERGE
+   └── Squash merge to main
+```
+
+**Pass Criteria**:
+- Critical issues: 0
+- High issues: 0
+- Tests: All passing
+
+---
+
 ## Next Steps
 
-1. **PRD-0002**: Complete GCS Video Management system (3 weeks)
+1. **PRD-0002**: Complete GCS Video Management system
 2. **Vector Search**: Implement semantic search with Vertex AI
 3. **BigQuery**: Set up auto-sync for analytics
 4. **Frontend**: Build Next.js dashboard

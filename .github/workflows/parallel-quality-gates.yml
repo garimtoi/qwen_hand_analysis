@@ -1,0 +1,218 @@
+# Parallel Quality Gates - GitHub Actions Matrix Strategy
+# 3개 영역(frontend/backend/infra)을 완전 독립적으로 병렬 테스트
+# Reference: https://docs.github.com/en/actions/writing-workflows/choosing-what-your-workflow-does/running-variations-of-jobs-in-a-workflow
+
+name: Parallel Quality Gates
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      area:
+        description: 'Test specific area (frontend/backend/infra/all)'
+        required: false
+        default: 'all'
+
+env:
+  PYTHON_VERSION: '3.11'
+  NODE_VERSION: '20'
+
+jobs:
+  # ============================================
+  # Phase 1: 변경 감지 (Change Detection)
+  # ============================================
+  detect-changes:
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.filter.outputs.frontend }}
+      backend: ${{ steps.filter.outputs.backend }}
+      infra: ${{ steps.filter.outputs.infra }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            frontend:
+              - 'frontend/**'
+              - 'package*.json'
+            backend:
+              - 'backend/**'
+              - 'requirements*.txt'
+              - 'pyproject.toml'
+            infra:
+              - 'docker-compose*.yml'
+              - 'Dockerfile*'
+              - '.docker/**'
+              - 'scripts/deploy/**'
+
+  # ============================================
+  # Phase 2: Matrix 기반 병렬 테스트
+  # ============================================
+  test-matrix:
+    needs: detect-changes
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        area: [frontend, backend, infra]
+        include:
+          - area: frontend
+            test_script: npm run test:e2e
+            setup_script: npm ci
+            skip_condition: ${{ needs.detect-changes.outputs.frontend != 'true' }}
+          - area: backend
+            test_script: pytest backend/tests/ -v --cov=backend/api/services
+            setup_script: pip install -r requirements.txt
+            skip_condition: ${{ needs.detect-changes.outputs.backend != 'true' }}
+          - area: infra
+            test_script: docker-compose -f docker-compose.yml config --quiet
+            setup_script: docker --version
+            skip_condition: ${{ needs.detect-changes.outputs.infra != 'true' }}
+      fail-fast: false  # 하나 실패해도 나머지 계속 실행
+      max-parallel: 3   # 최대 3개 병렬 실행
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Skip Check
+        id: skip
+        run: |
+          if [[ "${{ matrix.skip_condition }}" == "true" && "${{ github.event.inputs.area }}" != "all" && "${{ github.event.inputs.area }}" != "${{ matrix.area }}" ]]; then
+            echo "skip=true" >> $GITHUB_OUTPUT
+          else
+            echo "skip=false" >> $GITHUB_OUTPUT
+          fi
+
+      # Frontend Setup
+      - name: Setup Node.js
+        if: matrix.area == 'frontend' && steps.skip.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Playwright
+        if: matrix.area == 'frontend' && steps.skip.outputs.skip != 'true'
+        run: |
+          cd frontend
+          npm ci
+          npx playwright install --with-deps chromium
+
+      # Backend Setup
+      - name: Setup Python
+        if: matrix.area == 'backend' && steps.skip.outputs.skip != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: 'pip'
+
+      - name: Install Backend Dependencies
+        if: matrix.area == 'backend' && steps.skip.outputs.skip != 'true'
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt || echo "Some dependencies failed, continuing..."
+          pip install pytest pytest-cov pytest-asyncio python-dotenv
+          pip install google-cloud-firestore firebase-admin pydantic pydantic-settings aiohttp || echo "Optional deps failed"
+
+      # Infra Setup (Docker)
+      - name: Setup Docker
+        if: matrix.area == 'infra' && steps.skip.outputs.skip != 'true'
+        uses: docker/setup-buildx-action@v3
+
+      # Run Tests
+      - name: Run Tests - ${{ matrix.area }}
+        if: steps.skip.outputs.skip != 'true'
+        id: test
+        continue-on-error: true
+        run: |
+          echo "::group::Running ${{ matrix.area }} tests"
+          if [[ "${{ matrix.area }}" == "frontend" ]]; then
+            cd frontend
+            npx playwright test --reporter=html
+          elif [[ "${{ matrix.area }}" == "backend" ]]; then
+            export PYTHONPATH=$PWD
+            pytest backend/tests/ -v --cov=backend/api/services --cov-report=xml --cov-fail-under=0
+          elif [[ "${{ matrix.area }}" == "infra" ]]; then
+            docker-compose -f docker-compose.yml config --quiet
+            echo "Docker Compose validation passed"
+          fi
+          echo "::endgroup::"
+
+      # Upload Artifacts
+      - name: Upload Test Results
+        if: always() && steps.skip.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results-${{ matrix.area }}
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+            coverage.xml
+          retention-days: 7
+
+      # Set Output Status
+      - name: Set Test Status
+        if: always()
+        run: |
+          if [[ "${{ steps.test.outcome }}" == "failure" ]]; then
+            echo "::error::${{ matrix.area }} tests failed"
+            exit 1
+          fi
+
+  # ============================================
+  # Phase 3: 코드 리뷰 게이트
+  # ============================================
+  code-review-gate:
+    needs: test-matrix
+    runs-on: ubuntu-latest
+    if: always()
+    steps:
+      - name: Check All Tests Passed
+        run: |
+          if [[ "${{ needs.test-matrix.result }}" == "failure" ]]; then
+            echo "::error::One or more test pipelines failed. Code review blocked."
+            exit 1
+          fi
+          echo "All tests passed. Ready for code review."
+
+      - name: Create Review Summary
+        run: |
+          echo "## Test Results Summary" >> $GITHUB_STEP_SUMMARY
+          echo "| Area | Status |" >> $GITHUB_STEP_SUMMARY
+          echo "|------|--------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Frontend | ${{ needs.test-matrix.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Backend | ${{ needs.test-matrix.result }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Infra | ${{ needs.test-matrix.result }} |" >> $GITHUB_STEP_SUMMARY
+
+  # ============================================
+  # Phase 4: PR 자동 라벨링
+  # ============================================
+  auto-label:
+    needs: [detect-changes, test-matrix]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add Labels
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const labels = [];
+            if ('${{ needs.detect-changes.outputs.frontend }}' === 'true') labels.push('frontend');
+            if ('${{ needs.detect-changes.outputs.backend }}' === 'true') labels.push('backend');
+            if ('${{ needs.detect-changes.outputs.infra }}' === 'true') labels.push('infra');
+
+            if (labels.length > 0) {
+              await github.rest.issues.addLabels({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                labels: labels
+              });
+            }

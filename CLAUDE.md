@@ -236,6 +236,56 @@ Example: `feat: Add video upload endpoint (v0.2.0) [PRD-0001]`
 
 ---
 
+## CI/CD Workflow v2.0
+
+### GitHub Actions Matrix
+
+3개 영역 병렬 테스트 (클라우드 실행):
+
+```yaml
+# .github/workflows/parallel-quality-gates.yml
+strategy:
+  matrix:
+    area: [frontend, backend, infra]
+  fail-fast: false
+  max-parallel: 3
+```
+
+### PR-Agent AI 코드 리뷰 (Groq 무료 티어)
+
+```bash
+# 설정 방법
+1. https://console.groq.com 에서 API 키 발급 (무료)
+2. GitHub Secrets에 GROQ_API_KEY 추가
+   gh secret set GROQ_API_KEY
+
+# 지원 명령어 (PR 코멘트에서)
+/review        - 코드 리뷰 실행
+/describe      - PR 설명 자동 생성
+/improve       - 코드 개선 제안
+/ask <질문>    - PR 관련 질문
+```
+
+**모델**: Llama 3.3 70B (Groq 무료 티어, 초고속 추론)
+
+### Slash Commands
+
+| 명령어 | 설명 |
+|--------|------|
+| `/setup-github` | GitHub Secrets, Actions 권한 설정 가이드 |
+| `/workflow-v2` | v2.0 병렬 에이전트 워크플로우 실행 |
+
+### 관련 파일
+
+| 파일 | 용도 |
+|------|------|
+| `.github/workflows/parallel-quality-gates.yml` | GitHub Actions Matrix |
+| `.github/workflows/pr-agent.yml` | PR-Agent AI 리뷰 |
+| `.pr_agent.toml` | PR-Agent 설정 (Groq 모델) |
+| `.claude/AUTO_WORKFLOW.md` | 자동화 워크플로우 문서 |
+
+---
+
 ## Quick Links
 
 - API Docs: http://localhost:7000/docs

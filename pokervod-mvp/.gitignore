@@ -1,0 +1,59 @@
+# PokerVOD MVP .gitignore
+
+# Environment Variables (NEVER commit)
+.env
+.env.local
+.env.production
+*.env
+
+# Docker Volumes (local data)
+/nginx/cache/
+/db/data/
+/jellyfin/config/
+/jellyfin/cache/
+
+# PostgreSQL Data
+pgdata/
+
+# Logs
+*.log
+/nginx/logs/
+/backend/logs/
+
+# OS Files
+.DS_Store
+Thumbs.db
+nul
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Temporary files
+*.tmp
+*.bak
+*.backup
+
+# Redis dumps
+*.rdb
+
+# Node modules (if any)
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Test coverage
+.coverage
+htmlcov/
+
+# Secrets
+*.pem
+*.key
+service-account.json
+credentials.json
