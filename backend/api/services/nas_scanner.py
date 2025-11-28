@@ -71,7 +71,7 @@ class SMBConfig:
         return f"\\{self.server}\\{self.share}"
 
     @classmethod
-    def from_env(cls, base_path: str = r"\\GGPWSOP\docker\GGPNAs\ARCHIVE") -> "SMBConfig":
+    def from_env(cls, base_path: str = r"Z:\GGPNAs\ARCHIVE") -> "SMBConfig":
         """
         Create config from environment variables
 
@@ -136,14 +136,14 @@ class NASScanner:
 
     def __init__(
         self,
-        base_path: str = r"\\GGPWSOP\docker\GGPNAs\ARCHIVE",
+        base_path: str = r"Z:\GGPNAs\ARCHIVE",
         config: Optional[SMBConfig] = None
     ):
         """
         Initialize NAS Scanner with SMB support
 
         Args:
-            base_path: Base NAS directory path (UNC path)
+            base_path: Base NAS directory path (mapped drive or UNC path)
             config: SMB configuration (auto-loaded from env if None)
         """
         self.base_path = base_path
@@ -533,7 +533,7 @@ def get_nas_scanner(
         with _scanner_lock:
             if _scanner_instance is None:
                 _scanner_instance = NASScanner(
-                    base_path=base_path or r"\\GGPWSOP\docker\GGPNAs\ARCHIVE",
+                    base_path=base_path or r"Z:\GGPNAs\ARCHIVE",
                     config=config
                 )
 

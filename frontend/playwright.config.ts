@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Playwright Configuration for Poker Video Analyzer Frontend
  *
  * Test Environment:
- * - Development server: http://localhost:3001 (should be running separately)
+ * - Development server: http://localhost:5000 (should be running separately)
  * - Browser: Chromium (headless)
  * - Timeout: 30s per test
  * - Retry: 2 times on CI
@@ -30,7 +30,7 @@ export default defineConfig({
   // Shared settings for all the projects below
   use: {
     // Base URL for navigation
-    baseURL: 'http://localhost:3001',
+    baseURL: 'http://localhost:5000',
 
     // Collect trace when retrying the failed test
     trace: 'on-first-retry',
