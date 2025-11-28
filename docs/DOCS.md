@@ -2,8 +2,8 @@
 
 **Poker Hand Analyzer - Complete Technical Guide**
 
-**Version**: 0.7.1 (Long Video Analysis Support)
-**Last Updated**: 2025-01-26
+**Version**: 0.8.0 (OTT Platform + SMB/NAS Support)
+**Last Updated**: 2025-01-28
 
 ---
 
@@ -1796,7 +1796,7 @@ JSON: [{"hand": 1, "start_sec": 0, "end_sec": 45}, ...]
 
 ---
 
-**Last Updated**: 2025-01-26
+**Last Updated**: 2025-01-28
 **For detailed development guide, see**: [CLAUDE.md](./CLAUDE.md)
 **For quick start, see**: [README.md](./README.md)
 

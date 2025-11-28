@@ -78,6 +78,13 @@ GEMINI_API_KEY=your_key          # Gemini API 키 (필수)
 GCP_PROJECT_ID=your_project      # GCP 프로젝트 (선택)
 GOOGLE_APPLICATION_CREDENTIALS=path/to/service-account.json  # 서비스 계정 (선택)
 
+# SMB/NAS Connection (NAS 스캔 사용 시)
+SMB_USERNAME=your_username       # SMB 사용자명
+SMB_PASSWORD=your_password       # SMB 비밀번호
+SMB_DOMAIN=your_domain           # SMB 도메인 (선택)
+SMB_TIMEOUT=30                   # 연결 타임아웃 (초)
+SMB_MAX_RETRIES=3                # 최대 재시도 횟수
+
 # PostgreSQL (OTT Platform)
 POSTGRES_HOST=localhost          # PostgreSQL 호스트
 POSTGRES_PORT=5432               # PostgreSQL 포트
@@ -90,6 +97,28 @@ POSTGRES_PASSWORD=postgres       # 비밀번호
 ```powershell
 # If "ModuleNotFoundError: No module named 'backend'" occurs:
 $env:PYTHONPATH = (Get-Location).Path
+```
+
+### Frontend Commands
+```bash
+cd frontend
+
+# Development server
+npm run dev            # → http://localhost:3000
+
+# Build & Production
+npm run build          # Next.js production build
+npm run start          # Start production server
+
+# Quality checks
+npm run lint           # ESLint check
+npm run type-check     # TypeScript type checking
+
+# E2E Tests (Playwright)
+npm run test:e2e       # Run all E2E tests
+npm run test:e2e:ui    # Playwright UI mode
+npm run test:e2e:headed  # Run with browser visible
+npm run test:e2e:report  # Show test report
 ```
 
 ---
@@ -107,6 +136,7 @@ $env:PYTHONPATH = (Get-Location).Path
 | `backend/validation/post_processor.py` | Auto-fix validation errors |
 | `backend/prompts/master_prompt.py` | V1/V2/V3 prompts (V3 recommended) |
 | `backend/api/routes/ott.py` | OTT Platform API routes (search, catalog, etc) |
+| `backend/api/services/nas_scanner.py` | NAS 스캔 + SMB 연결 관리 |
 
 ---
 
@@ -139,6 +169,7 @@ def get_service() -> ServiceClass:
 - `LocalStorage`: JSONL 파일 기반 저장 (Primary)
 - `FirestoreService`: Firestore CRUD (Optional - 클라우드 동기화)
 - `LongVideoAnalyzer`: 10+ hour video chunking + deduplication
+- `NASScanner`: NAS 디렉터리 스캔 + SMB 인증/재연결
 
 ### Data Flow (Local-First Architecture)
 
