@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **Repository**: Poker Video Analyzer (Gemini-powered)
 **Version**: 0.8.0 (Long Video Analysis Support)
-**Server Port**: `7000`
+**Server Port**: `5001` (Backend) / `5000` (Frontend)
 
 ---
 
@@ -41,7 +41,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 # Start server
-python scripts/start_api_server.py  # → http://localhost:7000
+python scripts/start_api_server.py  # → http://localhost:5001
 
 # Run all tests
 pytest backend/tests/ -v
@@ -104,7 +104,7 @@ $env:PYTHONPATH = (Get-Location).Path
 cd frontend
 
 # Development server
-npm run dev            # → http://localhost:3000
+npm run dev            # → http://localhost:5000
 
 # Build & Production
 npm run build          # Next.js production build
@@ -257,7 +257,7 @@ db.collection('hands_phh')
 
 **WebSocket connection fails**:
 ```bash
-curl http://localhost:7000/health  # Verify server is running
+curl http://localhost:5001/health  # Verify server is running
 ```
 
 **Upload takes too long (cache not working)**:
@@ -341,7 +341,7 @@ strategy:
 
 ## Quick Links
 
-- API Docs: http://localhost:7000/docs
+- API Docs: http://localhost:5001/docs
 - PRDs: `tasks/prds/`
 - Task Lists: `tasks/`
 

@@ -277,11 +277,11 @@ python scripts/analyze_gcs_to_firestore.py \
 python scripts/start_api_server.py
 
 # Method 2: Direct uvicorn
-python -m uvicorn backend.api.main:app --reload --port 7000
+python -m uvicorn backend.api.main:app --reload --port 5001
 ```
 
-Server URL: **http://localhost:7000**
-API Docs: **http://localhost:7000/docs**
+Server URL: **http://localhost:5001**
+API Docs: **http://localhost:5001/docs**
 
 ### Core Endpoints
 
@@ -335,7 +335,7 @@ Response:
 {
   "job_id": "job_abc123",
   "video_id": "wsop_2025_day1_table1",
-  "websocket_url": "ws://localhost:7000/ws/progress/job_abc123"
+  "websocket_url": "ws://localhost:5001/ws/progress/job_abc123"
 }
 ```
 
@@ -358,7 +358,7 @@ Response:
 #### WebSocket Progress
 
 ```javascript
-const ws = new WebSocket('ws://localhost:7000/ws/progress/job_abc123');
+const ws = new WebSocket('ws://localhost:5001/ws/progress/job_abc123');
 
 ws.onmessage = (event) => {
   const data = JSON.parse(event.data);
@@ -455,7 +455,7 @@ services:
   api:
     build: .
     ports:
-      - "7000:7000"
+      - "7000:5001"
     environment:
       - GEMINI_API_KEY=${GEMINI_API_KEY}
       - GCP_PROJECT_ID=${GCP_PROJECT_ID}
@@ -474,7 +474,7 @@ docker build -t poker-analyzer:latest .
 
 # Run with secrets
 docker run -d \
-  -p 7000:7000 \
+  -p 7000:5001 \
   -e GEMINI_API_KEY=sk-... \
   -v $(pwd)/credentials.json:/app/credentials.json:ro \
   poker-analyzer:latest
@@ -613,8 +613,8 @@ gsutil cp test.txt gs://wsop-archive-raw/test.txt
 
 **Solution**:
 ```bash
-# Find process on port 7000
-netstat -ano | findstr ":7000"
+# Find process on port 5001
+netstat -ano | findstr ":5001"
 
 # Kill process
 taskkill /F /PID <PID>
@@ -628,11 +628,11 @@ python scripts/start_api_server.py --port 7001
 **Solution**:
 ```bash
 # Check server is running
-curl http://localhost:7000/health
+curl http://localhost:5001/health
 
 # Test WebSocket with wscat
 npm install -g wscat
-wscat -c ws://localhost:7000/ws/progress/test_job_id
+wscat -c ws://localhost:5001/ws/progress/test_job_id
 ```
 
 ### 5. File Cache Issues
