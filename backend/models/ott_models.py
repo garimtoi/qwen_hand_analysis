@@ -1,16 +1,40 @@
 """
 SQLAlchemy ORM Models for OTT Platform
-PostgreSQL database schema mapping
+PostgreSQL database schema mapping with SQLite fallback
 """
 
+import os
 from datetime import datetime
 from typing import Optional
 from sqlalchemy import (
     Column, String, Integer, BigInteger, Float, Boolean,
-    Text, TIMESTAMP, ForeignKey, CheckConstraint, ARRAY
+    Text, TIMESTAMP, ForeignKey, CheckConstraint, TypeDecorator, JSON
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import declarative_base, relationship
+
+# Check if using SQLite
+_USE_SQLITE = os.getenv('USE_SQLITE_FALLBACK', 'true').lower() == 'true'
+
+# Conditional imports based on database type
+if not _USE_SQLITE:
+    from sqlalchemy import ARRAY
+    from sqlalchemy.dialects.postgresql import TSVECTOR
+else:
+    # SQLite-compatible fallbacks
+    class TSVECTOR(TypeDecorator):
+        """SQLite fallback for PostgreSQL TSVECTOR - stores as TEXT"""
+        impl = Text
+        cache_ok = True
+
+        def process_bind_param(self, value, dialect):
+            return value
+
+        def process_result_value(self, value, dialect):
+            return value
+
+    def ARRAY(item_type):
+        """SQLite fallback for PostgreSQL ARRAY - stores as JSON"""
+        return JSON
 
 Base = declarative_base()
 
