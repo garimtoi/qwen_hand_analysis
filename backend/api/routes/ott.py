@@ -5,9 +5,13 @@ Catalog, Tournament, Event, File, Hand, Player, Search APIs
 Matches frontend/lib/api/ott.ts endpoints
 """
 
+import os
+from pathlib import Path
 from typing import List, Optional
+from urllib.parse import quote
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import FileResponse, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, and_, or_, desc
 from sqlalchemy.orm import selectinload
@@ -16,7 +20,27 @@ from backend.api.database import get_db
 from backend.models.ott_models import Catalog, Tournament, Event, File, Hand, Player
 from backend.api.services.search_service import SearchService
 
+# Development fallback: public HLS test stream (Big Buck Bunny)
+# Set USE_DEV_HLS_FALLBACK=false in production when HLS server is available
+DEV_FALLBACK_HLS = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8"
+USE_DEV_FALLBACK = os.getenv("USE_DEV_HLS_FALLBACK", "true").lower() == "true"
+
 router = APIRouter(prefix="/ott", tags=["OTT"])
+
+
+def _get_content_disposition(filename: str, disposition: str = "inline") -> str:
+    """
+    Generate RFC 5987 compliant Content-Disposition header for non-ASCII filenames.
+    Uses UTF-8 encoding with percent-encoding for special characters.
+    """
+    # Try ASCII-only first (faster path for simple filenames)
+    try:
+        filename.encode('ascii')
+        return f'{disposition}; filename="{filename}"'
+    except UnicodeEncodeError:
+        # Use RFC 5987 format: filename*=UTF-8''percent-encoded-filename
+        encoded = quote(filename, safe='')
+        return f"{disposition}; filename*=UTF-8''{encoded}"
 
 
 # ============================================================
@@ -208,6 +232,25 @@ async def get_file(file_id: str, db: AsyncSession = Depends(get_db)):
     return _file_to_dict(file)
 
 
+def get_nas_file_path(nas_path: str) -> Optional[Path]:
+    """
+    NAS 경로를 로컬 접근 가능한 경로로 변환
+
+    DB의 nas_path 형식: \\\\10.10.100.122\\docker\\GGPNAs/ARCHIVE/...
+    """
+    if not nas_path:
+        return None
+
+    # UNC 경로 정규화 (Windows 형식으로)
+    file_path = nas_path.replace('/', '\\')
+
+    # 이미 UNC 형식이면 그대로 사용
+    if file_path.startswith('\\\\'):
+        return Path(file_path)
+
+    return None
+
+
 @router.get("/files/{file_id}/stream")
 async def get_file_stream(file_id: str, db: AsyncSession = Depends(get_db)):
     """Get stream info for a file"""
@@ -219,14 +262,122 @@ async def get_file_stream(file_id: str, db: AsyncSession = Depends(get_db)):
     if not file:
         raise HTTPException(status_code=404, detail="File not found")
 
-    # Generate HLS URL from NAS path
-    # This assumes nginx is configured to serve /hls/{file_id}/master.m3u8
+    # Direct MP4 streaming URL (NAS path accessible via API)
+    # Frontend VideoPlayer will use this URL directly
+    mp4_url = f"/ott/files/{file_id}/video"
+
+    # Check if file exists on NAS
+    nas_file_path = get_nas_file_path(file.nas_path)
+    file_exists = nas_file_path and nas_file_path.exists() if nas_file_path else False
+
+    # Use fallback HLS for development if NAS not accessible
+    if USE_DEV_FALLBACK and not file_exists:
+        hls_url = DEV_FALLBACK_HLS
+        is_fallback = True
+    else:
+        hls_url = mp4_url  # Use direct MP4 URL
+        is_fallback = False
+
     return {
-        "hls_url": f"/hls/{file_id}/master.m3u8",
+        "hls_url": hls_url,
         "dash_url": None,
         "duration_sec": file.duration_sec or 0,
         "resolution": file.resolution or "unknown",
+        "nas_path": file.nas_path,
+        "is_fallback": is_fallback,
+        "file_exists": file_exists,
     }
+
+
+@router.get("/files/{file_id}/video")
+async def stream_video_file(file_id: str, request: Request, db: AsyncSession = Depends(get_db)):
+    """
+    Stream video file directly from NAS with Range request support
+
+    Supports:
+    - Progressive download
+    - Range requests for seeking (required for video playback)
+    """
+    result = await db.execute(
+        select(File).where(File.id == file_id)
+    )
+    file = result.scalar_one_or_none()
+
+    if not file:
+        raise HTTPException(status_code=404, detail="File not found")
+
+    # Get NAS file path
+    nas_file_path = get_nas_file_path(file.nas_path)
+    if not nas_file_path or not nas_file_path.exists():
+        raise HTTPException(
+            status_code=404,
+            detail=f"Video file not found on NAS: {file.nas_path}"
+        )
+
+    file_size = nas_file_path.stat().st_size
+
+    # Determine content type based on extension
+    ext = nas_file_path.suffix.lower()
+    content_types = {
+        '.mp4': 'video/mp4',
+        '.avi': 'video/x-msvideo',
+        '.mkv': 'video/x-matroska',
+        '.mov': 'video/quicktime',
+        '.webm': 'video/webm',
+    }
+    content_type = content_types.get(ext, 'video/mp4')
+
+    # Handle Range header for seeking
+    range_header = request.headers.get('range')
+
+    if range_header:
+        # Parse Range header: "bytes=start-end"
+        range_match = range_header.replace('bytes=', '').split('-')
+        start = int(range_match[0]) if range_match[0] else 0
+        end = int(range_match[1]) if range_match[1] else file_size - 1
+
+        # Ensure valid range
+        if start >= file_size:
+            raise HTTPException(status_code=416, detail="Range not satisfiable")
+        end = min(end, file_size - 1)
+
+        chunk_size = end - start + 1
+
+        def iter_file():
+            with open(nas_file_path, 'rb') as f:
+                f.seek(start)
+                remaining = chunk_size
+                while remaining > 0:
+                    read_size = min(8192, remaining)
+                    data = f.read(read_size)
+                    if not data:
+                        break
+                    remaining -= len(data)
+                    yield data
+
+        return StreamingResponse(
+            iter_file(),
+            status_code=206,
+            media_type=content_type,
+            headers={
+                'Content-Range': f'bytes {start}-{end}/{file_size}',
+                'Accept-Ranges': 'bytes',
+                'Content-Length': str(chunk_size),
+                'Content-Disposition': _get_content_disposition(nas_file_path.name, "inline"),
+            }
+        )
+    else:
+        # Full file response - use ASCII-safe filename for FileResponse
+        # FileResponse internally sets Content-Disposition, so we override with headers
+        return FileResponse(
+            path=nas_file_path,
+            media_type=content_type,
+            headers={
+                'Accept-Ranges': 'bytes',
+                'Content-Length': str(file_size),
+                'Content-Disposition': _get_content_disposition(nas_file_path.name, "inline"),
+            }
+        )
 
 
 @router.get("/files/{file_id}/hands")

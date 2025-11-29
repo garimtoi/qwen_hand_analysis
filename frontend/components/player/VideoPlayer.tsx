@@ -4,6 +4,7 @@ import { useRef, useEffect, useState, useCallback, forwardRef, useImperativeHand
 import videojs from 'video.js';
 import Player from 'video.js/dist/types/player';
 import 'video.js/dist/video-js.css';
+import './video-player.css';
 import type { HandTimecode } from '@/lib/types/ott';
 
 interface VideoPlayerProps {
@@ -32,13 +33,26 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(({
   const playerRef = useRef<Player | null>(null);
   const [currentHand, setCurrentHand] = useState<HandTimecode | null>(null);
   const [isReady, setIsReady] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+
+  // Ensure component is mounted on client side
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
 
   // Jump to specific time
   const jumpTo = useCallback((seconds: number) => {
     if (playerRef.current && isReady) {
       playerRef.current.currentTime(seconds);
       if (playerRef.current.paused()) {
-        playerRef.current.play();
+        // Handle autoplay policy - play() returns a promise
+        const playPromise = playerRef.current.play();
+        if (playPromise !== undefined) {
+          playPromise.catch(() => {
+            // Autoplay was prevented - user needs to click play
+            console.info('Playback requires user interaction. Click play to start.');
+          });
+        }
       }
     }
   }, [isReady]);
@@ -55,21 +69,33 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(({
   }), [jumpTo, jumpToHand]);
 
   useEffect(() => {
-    if (!videoRef.current) return;
+    // Wait until mounted and video element is available
+    if (!isMounted || !videoRef.current) {
+      return;
+    }
+
+    console.log('VideoPlayer: Initializing Video.js with URL:', hlsUrl);
+
+    // Determine video type from URL
+    const isHLS = hlsUrl.includes('.m3u8') || hlsUrl.includes('x-mpegURL');
+    const videoType = isHLS ? 'application/x-mpegURL' : 'video/mp4';
+
+    console.log('VideoPlayer: Video type:', videoType, 'isHLS:', isHLS);
 
     // Initialize Video.js player with Netflix-style theme
     const player = videojs(videoRef.current, {
       sources: [
         {
           src: hlsUrl,
-          type: 'application/x-mpegURL',
+          type: videoType,
         },
       ],
       controls: true,
       responsive: true,
       fluid: true,
       preload: 'auto',
-      autoplay,
+      autoplay: autoplay ? 'muted' : false,  // Allow autoplay only when muted (browser policy)
+      muted: autoplay,  // Start muted if autoplay requested
       playbackRates: [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2],
       controlBar: {
         children: [
@@ -89,8 +115,10 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(({
         vhs: {
           enableLowInitialPlaylist: true,
           smoothQualityChange: true,
-          overrideNative: true,
+          overrideNative: false,  // Use native HLS on Safari, VHS on others
         },
+        nativeAudioTracks: false,
+        nativeVideoTracks: false,
       },
     });
 
@@ -262,7 +290,18 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(({
         playerRef.current = null;
       }
     };
-  }, [hlsUrl, autoplay]);
+  }, [hlsUrl, autoplay, isMounted]);
+
+  // Don't render video element until mounted on client
+  if (!isMounted) {
+    return (
+      <div className={`video-player-container ${className}`}>
+        <div className="w-full aspect-video bg-black flex items-center justify-center">
+          <span className="text-white">Initializing player...</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`video-player-container ${className}`}>
@@ -273,113 +312,6 @@ export const VideoPlayer = forwardRef<VideoPlayerHandle, VideoPlayerProps>(({
           playsInline
         />
       </div>
-
-      {/* Keyboard shortcuts overlay (hidden by default) */}
-      <style jsx global>{`
-        /* Netflix-style dark theme for Video.js */
-        .video-js.vjs-matrix {
-          background-color: #000;
-        }
-
-        .video-js.vjs-matrix .vjs-control-bar {
-          background: linear-gradient(to top, rgba(0,0,0,0.9) 0%, rgba(0,0,0,0.7) 50%, transparent 100%);
-          height: 4em;
-        }
-
-        .video-js.vjs-matrix .vjs-big-play-button {
-          background-color: rgba(229, 9, 20, 0.9);
-          border: none;
-          border-radius: 50%;
-          width: 4em;
-          height: 4em;
-          line-height: 4em;
-          transition: all 0.2s;
-        }
-
-        .video-js.vjs-matrix .vjs-big-play-button:hover {
-          background-color: rgba(229, 9, 20, 1);
-          transform: scale(1.1);
-        }
-
-        .video-js.vjs-matrix .vjs-progress-control .vjs-progress-holder {
-          height: 4px;
-          margin: 0;
-        }
-
-        .video-js.vjs-matrix .vjs-progress-control:hover .vjs-progress-holder {
-          height: 8px;
-        }
-
-        .video-js.vjs-matrix .vjs-play-progress {
-          background-color: #e50914;
-        }
-
-        .video-js.vjs-matrix .vjs-load-progress {
-          background: rgba(255, 255, 255, 0.2);
-        }
-
-        .video-js.vjs-matrix .vjs-slider {
-          background-color: rgba(255, 255, 255, 0.3);
-        }
-
-        .video-js.vjs-matrix .vjs-volume-level {
-          background-color: #e50914;
-        }
-
-        .video-js.vjs-matrix .vjs-control:focus,
-        .video-js.vjs-matrix .vjs-control:hover {
-          color: #fff;
-          text-shadow: 0 0 1em rgba(255, 255, 255, 1);
-        }
-
-        .video-js.vjs-matrix .vjs-menu-button-popup .vjs-menu {
-          background-color: rgba(0, 0, 0, 0.95);
-          border: 1px solid rgba(255, 255, 255, 0.1);
-        }
-
-        .video-js.vjs-matrix .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
-          background-color: transparent;
-        }
-
-        .video-js.vjs-matrix .vjs-menu li.vjs-selected {
-          background-color: rgba(229, 9, 20, 0.8);
-        }
-
-        .video-js.vjs-matrix .vjs-menu li:focus,
-        .video-js.vjs-matrix .vjs-menu li:hover {
-          background-color: rgba(229, 9, 20, 0.5);
-        }
-
-        /* Loading spinner */
-        .video-js.vjs-matrix .vjs-loading-spinner {
-          border-color: rgba(229, 9, 20, 0.8);
-        }
-
-        /* Error display */
-        .video-js.vjs-matrix .vjs-error-display {
-          background: linear-gradient(135deg, rgba(20, 20, 20, 0.95) 0%, rgba(40, 40, 40, 0.95) 100%);
-        }
-
-        /* Time tooltip */
-        .video-js.vjs-matrix .vjs-time-tooltip {
-          background-color: rgba(0, 0, 0, 0.9);
-          color: #fff;
-          border: 1px solid rgba(255, 255, 255, 0.2);
-        }
-
-        /* Responsive adjustments */
-        @media (max-width: 768px) {
-          .video-js.vjs-matrix .vjs-control-bar {
-            font-size: 100%;
-          }
-
-          .video-js.vjs-matrix .vjs-big-play-button {
-            width: 3em;
-            height: 3em;
-            line-height: 3em;
-          }
-        }
-      `}</style>
     </div>
   );
 });
