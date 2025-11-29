@@ -3,11 +3,11 @@
 import { useRef } from 'react';
 import Link from 'next/link';
 import { ChevronLeft, ChevronRight, Play } from 'lucide-react';
+import { HoverThumbnail } from './HoverThumbnail';
 
 interface VideoCard {
   id: string;
   title: string;
-  thumbnail?: string;
   subtitle?: string;
   duration?: number;
   hands_count?: number;
@@ -69,17 +69,14 @@ export function VideoCarousel({ title, items, basePath }: VideoCarouselProps) {
               className="flex-none w-72 group/card"
             >
               <div className="relative aspect-video bg-gray-800 rounded-lg overflow-hidden">
-                {item.thumbnail ? (
-                  <img
-                    src={item.thumbnail}
-                    alt={item.title}
-                    className="w-full h-full object-cover group-hover/card:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 to-gray-900">
-                    <Play className="w-12 h-12 text-gray-600" />
-                  </div>
-                )}
+                {/* Netflix-style auto-cycling thumbnail */}
+                <HoverThumbnail
+                  fileId={item.id}
+                  alt={item.title}
+                  thumbnailCount={5}
+                  cycleInterval={10000}
+                  className="group-hover/card:scale-105 transition-transform duration-300"
+                />
 
                 {/* Overlay on hover */}
                 <div className="absolute inset-0 bg-black/60 opacity-0 group-hover/card:opacity-100 transition-opacity flex items-center justify-center">

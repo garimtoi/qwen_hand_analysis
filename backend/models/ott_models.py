@@ -50,7 +50,36 @@ class Catalog(Base):
     updated_at = Column(TIMESTAMP, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     # Relationships
+    subcatalogs = relationship("SubCatalog", back_populates="catalog", cascade="all, delete-orphan")
     tournaments = relationship("Tournament", back_populates="catalog", cascade="all, delete-orphan")
+
+
+class SubCatalog(Base):
+    """SubCatalog (WSOP Archive, WSOP Circuit, WSOP Brazil, etc)"""
+    __tablename__ = 'subcatalogs'
+
+    id = Column(String(100), primary_key=True)
+    catalog_id = Column(String(50), ForeignKey('catalogs.id', ondelete='CASCADE'), nullable=False)
+    name = Column(String(200), nullable=False)
+    description = Column(Text)
+
+    # Display ordering
+    display_order = Column(Integer, default=0)
+
+    # Statistics (denormalized for performance)
+    tournament_count = Column(Integer, default=0)
+    file_count = Column(Integer, default=0)
+
+    # Metadata
+    created_at = Column(TIMESTAMP, default=datetime.utcnow)
+    updated_at = Column(TIMESTAMP, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+    # Full-text search
+    search_vector = Column(TSVECTOR)
+
+    # Relationships
+    catalog = relationship("Catalog", back_populates="subcatalogs")
+    tournaments = relationship("Tournament", back_populates="subcatalog", cascade="all, delete-orphan")
 
 
 class Tournament(Base):
@@ -59,6 +88,7 @@ class Tournament(Base):
 
     id = Column(String(100), primary_key=True)
     catalog_id = Column(String(50), ForeignKey('catalogs.id', ondelete='CASCADE'), nullable=False)
+    subcatalog_id = Column(String(100), ForeignKey('subcatalogs.id', ondelete='SET NULL'), nullable=True)
     name = Column(String(200), nullable=False)
     year = Column(Integer)
     location = Column(String(100))
@@ -72,6 +102,7 @@ class Tournament(Base):
 
     # Relationships
     catalog = relationship("Catalog", back_populates="tournaments")
+    subcatalog = relationship("SubCatalog", back_populates="tournaments")
     events = relationship("Event", back_populates="tournament", cascade="all, delete-orphan")
 
 

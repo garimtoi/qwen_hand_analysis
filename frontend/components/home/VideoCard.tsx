@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Play, Clock, Users, TrendingUp } from 'lucide-react';
+import { HoverThumbnail } from './HoverThumbnail';
 
 interface VideoCardProps {
   id: string;
   title: string;
   subtitle?: string;
-  thumbnail?: string;
   duration?: number;
   handsCount?: number;
   viewCount?: number;
@@ -16,6 +16,7 @@ interface VideoCardProps {
   playUrl: string;
   isAllIn?: boolean;
   isShowdown?: boolean;
+  thumbnailCount?: number;
 }
 
 /**
@@ -41,7 +42,6 @@ export function VideoCard({
   id,
   title,
   subtitle,
-  thumbnail,
   duration,
   handsCount,
   viewCount,
@@ -49,6 +49,7 @@ export function VideoCard({
   playUrl,
   isAllIn,
   isShowdown,
+  thumbnailCount = 5,
 }: VideoCardProps) {
   const [isHovered, setIsHovered] = useState(false);
 
@@ -65,20 +66,14 @@ export function VideoCard({
           isHovered ? 'scale-105' : 'scale-100'
         }`}
       >
-        {/* Thumbnail container */}
+        {/* Thumbnail container with auto-cycling */}
         <div className="relative aspect-video bg-gray-800 rounded-lg overflow-hidden shadow-lg">
-          {thumbnail ? (
-            <img
-              src={thumbnail}
-              alt={title}
-              className="w-full h-full object-cover"
-              loading="lazy"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-gray-800 via-gray-850 to-gray-900">
-              <Play className="w-16 h-16 text-gray-600" />
-            </div>
-          )}
+          <HoverThumbnail
+            fileId={id}
+            alt={title}
+            thumbnailCount={thumbnailCount}
+            cycleInterval={10000}
+          />
 
           {/* Overlay on hover */}
           <div

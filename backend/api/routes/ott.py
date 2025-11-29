@@ -1,8 +1,11 @@
 """
 OTT Platform API Routes
 
-Catalog, Tournament, Event, File, Hand, Player, Search APIs
+Catalog, SubCatalog, Tournament, Event, File, Hand, Player, Search APIs
 Matches frontend/lib/api/ott.ts endpoints
+
+Updated: SubCatalog routes added for folder-based categorization
+Reloaded: 2025-11-30 05:20
 """
 
 import os
@@ -17,7 +20,7 @@ from sqlalchemy import select, func, and_, or_, desc
 from sqlalchemy.orm import selectinload
 
 from backend.api.database import get_db
-from backend.models.ott_models import Catalog, Tournament, Event, File, Hand, Player
+from backend.models.ott_models import Catalog, SubCatalog, Tournament, Event, File, Hand, Player
 from backend.api.services.search_service import SearchService
 
 # Development fallback: public HLS test stream (Big Buck Bunny)
@@ -49,9 +52,11 @@ def _get_content_disposition(filename: str, disposition: str = "inline") -> str:
 
 @router.get("/catalogs")
 async def get_catalogs(db: AsyncSession = Depends(get_db)):
-    """Get all catalogs with tournament counts"""
+    """Get all catalogs with tournament and subcatalog counts"""
     result = await db.execute(
-        select(Catalog).options(selectinload(Catalog.tournaments))
+        select(Catalog)
+        .options(selectinload(Catalog.tournaments))
+        .options(selectinload(Catalog.subcatalogs))
     )
     catalogs = result.scalars().all()
 
@@ -61,6 +66,7 @@ async def get_catalogs(db: AsyncSession = Depends(get_db)):
             "name": c.name,
             "description": c.description,
             "tournament_count": len(c.tournaments) if c.tournaments else 0,
+            "subcatalog_count": len(c.subcatalogs) if c.subcatalogs else 0,
             "created_at": c.created_at.isoformat() if c.created_at else None,
             "updated_at": c.updated_at.isoformat() if c.updated_at else None,
         }
@@ -74,6 +80,7 @@ async def get_catalog(catalog_id: str, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
         select(Catalog)
         .options(selectinload(Catalog.tournaments))
+        .options(selectinload(Catalog.subcatalogs))
         .where(Catalog.id == catalog_id)
     )
     catalog = result.scalar_one_or_none()
@@ -86,6 +93,7 @@ async def get_catalog(catalog_id: str, db: AsyncSession = Depends(get_db)):
         "name": catalog.name,
         "description": catalog.description,
         "tournament_count": len(catalog.tournaments) if catalog.tournaments else 0,
+        "subcatalog_count": len(catalog.subcatalogs) if catalog.subcatalogs else 0,
         "created_at": catalog.created_at.isoformat() if catalog.created_at else None,
         "updated_at": catalog.updated_at.isoformat() if catalog.updated_at else None,
     }
@@ -116,6 +124,152 @@ async def get_catalog_tournaments(catalog_id: str, db: AsyncSession = Depends(ge
         }
         for t in tournaments
     ]
+
+
+@router.get("/catalogs/{catalog_id}/files")
+async def get_catalog_files(
+    catalog_id: str,
+    limit: int = Query(12, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get files directly for a catalog (flattened - no tree navigation).
+    Joins through Tournament -> Event -> File to get all files in a catalog.
+    Ordered by newest first.
+    """
+    # Join File -> Event -> Tournament to filter by catalog_id
+    result = await db.execute(
+        select(File)
+        .join(Event, File.event_id == Event.id)
+        .join(Tournament, Event.tournament_id == Tournament.id)
+        .where(Tournament.catalog_id == catalog_id)
+        .order_by(desc(File.created_at), File.filename)
+        .limit(limit)
+        .offset(offset)
+    )
+    files = result.scalars().all()
+
+    # Get total count
+    count_result = await db.execute(
+        select(func.count(File.id))
+        .join(Event, File.event_id == Event.id)
+        .join(Tournament, Event.tournament_id == Tournament.id)
+        .where(Tournament.catalog_id == catalog_id)
+    )
+    total = count_result.scalar() or 0
+
+    return {
+        "catalog_id": catalog_id,
+        "files": [_file_to_dict(f) for f in files],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+@router.get("/catalogs/{catalog_id}/subcatalogs")
+async def get_catalog_subcatalogs(catalog_id: str, db: AsyncSession = Depends(get_db)):
+    """Get subcatalogs for a catalog"""
+    result = await db.execute(
+        select(SubCatalog)
+        .options(selectinload(SubCatalog.tournaments))
+        .where(SubCatalog.catalog_id == catalog_id)
+        .order_by(SubCatalog.display_order, SubCatalog.name)
+    )
+    subcatalogs = result.scalars().all()
+
+    return [_subcatalog_to_dict(sc) for sc in subcatalogs]
+
+
+# ============================================================
+# SubCatalog APIs
+# ============================================================
+
+@router.get("/subcatalogs/{subcatalog_id}")
+async def get_subcatalog(subcatalog_id: str, db: AsyncSession = Depends(get_db)):
+    """Get single subcatalog by ID"""
+    result = await db.execute(
+        select(SubCatalog)
+        .options(selectinload(SubCatalog.tournaments))
+        .where(SubCatalog.id == subcatalog_id)
+    )
+    subcatalog = result.scalar_one_or_none()
+
+    if not subcatalog:
+        raise HTTPException(status_code=404, detail="SubCatalog not found")
+
+    return _subcatalog_to_dict(subcatalog)
+
+
+@router.get("/subcatalogs/{subcatalog_id}/tournaments")
+async def get_subcatalog_tournaments(subcatalog_id: str, db: AsyncSession = Depends(get_db)):
+    """Get tournaments for a subcatalog"""
+    result = await db.execute(
+        select(Tournament)
+        .options(selectinload(Tournament.events))
+        .where(Tournament.subcatalog_id == subcatalog_id)
+        .order_by(desc(Tournament.year), Tournament.name)
+    )
+    tournaments = result.scalars().all()
+
+    return [
+        {
+            "id": t.id,
+            "catalog_id": t.catalog_id,
+            "subcatalog_id": t.subcatalog_id,
+            "name": t.name,
+            "year": t.year,
+            "location": t.location,
+            "start_date": t.start_date.isoformat() if t.start_date else None,
+            "end_date": t.end_date.isoformat() if t.end_date else None,
+            "event_count": len(t.events) if t.events else t.event_count or 0,
+            "created_at": t.created_at.isoformat() if t.created_at else None,
+        }
+        for t in tournaments
+    ]
+
+
+@router.get("/subcatalogs/{subcatalog_id}/files")
+async def get_subcatalog_files(
+    subcatalog_id: str,
+    limit: int = Query(12, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    db: AsyncSession = Depends(get_db)
+):
+    """
+    Get files directly for a subcatalog (flattened - no tree navigation).
+    Joins through Tournament -> Event -> File to get all files in a subcatalog.
+    Ordered by newest first.
+    """
+    # Join File -> Event -> Tournament to filter by subcatalog_id
+    result = await db.execute(
+        select(File)
+        .join(Event, File.event_id == Event.id)
+        .join(Tournament, Event.tournament_id == Tournament.id)
+        .where(Tournament.subcatalog_id == subcatalog_id)
+        .order_by(desc(File.created_at), File.filename)
+        .limit(limit)
+        .offset(offset)
+    )
+    files = result.scalars().all()
+
+    # Get total count
+    count_result = await db.execute(
+        select(func.count(File.id))
+        .join(Event, File.event_id == Event.id)
+        .join(Tournament, Event.tournament_id == Tournament.id)
+        .where(Tournament.subcatalog_id == subcatalog_id)
+    )
+    total = count_result.scalar() or 0
+
+    return {
+        "subcatalog_id": subcatalog_id,
+        "files": [_file_to_dict(f) for f in files],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+    }
 
 
 # ============================================================
@@ -670,6 +824,21 @@ async def get_player_stats(player_name: str, db: AsyncSession = Depends(get_db))
 # ============================================================
 # Helper Functions
 # ============================================================
+
+def _subcatalog_to_dict(subcatalog: SubCatalog) -> dict:
+    """Convert SubCatalog model to dict"""
+    return {
+        "id": subcatalog.id,
+        "catalog_id": subcatalog.catalog_id,
+        "name": subcatalog.name,
+        "description": subcatalog.description,
+        "display_order": subcatalog.display_order or 0,
+        "tournament_count": len(subcatalog.tournaments) if subcatalog.tournaments else subcatalog.tournament_count or 0,
+        "file_count": subcatalog.file_count or 0,
+        "created_at": subcatalog.created_at.isoformat() if subcatalog.created_at else None,
+        "updated_at": subcatalog.updated_at.isoformat() if subcatalog.updated_at else None,
+    }
+
 
 def _file_to_dict(file: File) -> dict:
     """Convert File model to dict"""

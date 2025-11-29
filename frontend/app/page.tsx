@@ -3,9 +3,12 @@
 export const dynamic = 'force-dynamic';
 
 import { useQuery } from '@tanstack/react-query';
-import { fetchCatalogs, fetchHighlights, fetchTournaments } from '@/lib/api/ott';
+import { fetchCatalogs, fetchHighlights } from '@/lib/api/ott';
 import { HeroBanner } from '@/components/home/HeroBanner';
 import { TournamentCarousel } from '@/components/home/TournamentCarousel';
+import { ContinueWatchingRow } from '@/components/home/ContinueWatchingRow';
+import { RecommendationsRow } from '@/components/home/RecommendationsRow';
+import { CatalogVideosRow } from '@/components/home/CatalogVideosRow';
 import { Loader2 } from 'lucide-react';
 
 export default function HomePage() {
@@ -17,14 +20,6 @@ export default function HomePage() {
   const { data: highlights, isLoading: highlightsLoading } = useQuery({
     queryKey: ['highlights'],
     queryFn: () => fetchHighlights(20, 0.8),
-  });
-
-  // Fetch featured tournament data (e.g., first catalog's tournaments)
-  const featuredCatalogId = catalogs?.[0]?.id;
-  const { data: featuredTournaments } = useQuery({
-    queryKey: ['tournaments', featuredCatalogId],
-    queryFn: () => fetchTournaments(featuredCatalogId!),
-    enabled: !!featuredCatalogId,
   });
 
   if (catalogsLoading) {
@@ -44,7 +39,13 @@ export default function HomePage() {
       <HeroBanner featuredHand={featuredHand} />
 
       {/* Content Rows */}
-      <div className="relative -mt-32 z-10">
+      <div className="relative -mt-20 z-10">
+        {/* Continue Watching - Personalized (shows if user has in-progress videos) */}
+        <ContinueWatchingRow limit={10} />
+
+        {/* Recommended For You - Personalized */}
+        <RecommendationsRow type="collaborative" limit={12} />
+
         {/* Top Highlights */}
         {!highlightsLoading && highlights && highlights.length > 0 && (
           <TournamentCarousel
@@ -55,11 +56,17 @@ export default function HomePage() {
           />
         )}
 
-        {/* Tournament-based carousels */}
+        {/* Trending Now - Popular content */}
+        <RecommendationsRow type="popular" limit={12} />
+
+        {/* Recently Added */}
+        <RecommendationsRow type="latest" limit={12} />
+
+        {/* Catalog-based video rows (flat - no tree navigation) */}
         {catalogs && catalogs.length > 0 && (
           <>
             {catalogs.map((catalog) => (
-              <CatalogSection key={catalog.id} catalogId={catalog.id} catalogName={catalog.name} />
+              <CatalogVideosRow key={catalog.id} catalogId={catalog.id} catalogName={catalog.name} />
             ))}
           </>
         )}
@@ -106,54 +113,6 @@ export default function HomePage() {
 
         {/* Bottom spacing */}
         <div className="h-16" />
-      </div>
-    </div>
-  );
-}
-
-/**
- * Catalog section component - fetches and displays catalog's videos
- */
-function CatalogSection({ catalogId, catalogName }: { catalogId: string; catalogName: string }) {
-  const { data: tournaments } = useQuery({
-    queryKey: ['tournaments', catalogId],
-    queryFn: () => fetchTournaments(catalogId),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-  });
-
-  // For now, we'll show tournaments as placeholder
-  // In production, you'd fetch files for each tournament
-  if (!tournaments || tournaments.length === 0) return null;
-
-  return (
-    <div className="mb-8">
-      <div className="px-8 md:px-16 mb-4">
-        <h2 className="text-2xl md:text-3xl font-bold text-white mb-2">{catalogName}</h2>
-        <p className="text-sm text-gray-400">{tournaments.length} tournaments available</p>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4 px-8 md:px-16">
-        {tournaments.slice(0, 6).map((tournament) => (
-          <a
-            key={tournament.id}
-            href={`/catalogs/${catalogId}?tournament=${tournament.id}`}
-            className="group"
-          >
-            <div className="aspect-video bg-gradient-to-br from-gray-800 to-gray-900 rounded-lg overflow-hidden border border-gray-700 hover:border-gray-500 transition-all hover:scale-105">
-              <div className="w-full h-full flex flex-col items-center justify-center p-4 text-center">
-                <p className="text-white font-semibold text-sm mb-1 line-clamp-2">
-                  {tournament.name}
-                </p>
-                {tournament.year && (
-                  <p className="text-gray-400 text-xs">{tournament.year}</p>
-                )}
-                {tournament.event_count > 0 && (
-                  <p className="text-gray-500 text-xs mt-2">{tournament.event_count} events</p>
-                )}
-              </div>
-            </div>
-          </a>
-        ))}
       </div>
     </div>
   );
